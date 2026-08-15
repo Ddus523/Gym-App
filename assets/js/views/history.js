@@ -2,8 +2,10 @@
 
 import {
   el, icon, toast, confirmModal, emptyState, backLink, plural,
-  fmtVolume, fmtDuration, fmtRelativeDay, fmtDate,
+  fmtVolume, fmtDuration, fmtRelativeDay, fmtDate, fmtPeso, fmtClock,
 } from '../ui.js';
+import * as modes from '../modes.js';
+import * as tecn from '../techniques.js';
 import * as data from '../data.js';
 import * as store from '../store.js';
 import { creditFooter } from './catalog.js';
@@ -78,7 +80,7 @@ function riga(s) {
         class: 'row__sub',
         text: [
           fmtRelativeDay(s.endedAt || s.startedAt),
-          plural(s.entries.length, 'esercizio', 'esercizi'),
+          plural(store.entriesDi(s).length, 'esercizio', 'esercizi'),
           durata,
         ].filter(Boolean).join(' · '),
       }),
@@ -117,8 +119,19 @@ export function renderSessionDetail(root, id) {
   );
 
   const lista = el('div', { class: 'list mt' });
-  for (const e of s.entries) {
-    const volEx = e.sets.reduce((t, x) => t + x.weight * x.reps, 0);
+  for (const b of s.blocks || []) {
+   const gruppo = tecn.aGiri(b.type);
+   if (gruppo) {
+     lista.append(el('div', { class: 'gruppo__head', style: 'border:0;padding:6px 2px 0' }, [
+       el('div', {}, [
+         el('span', { class: 'gruppo__tipo', text: tecn.blocco(b.type).nome }),
+         el('span', { class: 'gruppo__meta', text: b.entries.map((x) => data.nomeDi(x.exId, x.name)).join(' + ') }),
+       ]),
+     ]));
+   }
+   for (const e of b.entries) {
+    const volEx = store.entryVolume(e);
+    const secEx = e.sets.reduce((t, x) => t + modes.secondiSerie(x, e.mode), 0);
     lista.append(
       el('div', { class: 'exblock' }, [
         el('div', { class: 'exblock__head' }, [
@@ -126,8 +139,15 @@ export function renderSessionDetail(root, id) {
             el('img', { src: data.thumbUrlFor(e.exId, e.mediaId), alt: '', loading: 'lazy', decoding: 'async' }),
           ]),
           el('div', { class: 'exblock__name' }, [
-            e.name,
-            el('small', { text: `${plural(e.sets.length, 'serie', 'serie')} · ${fmtVolume(volEx)}` }),
+            data.nomeDi(e.exId, e.name),
+            el('small', {
+              text: [
+                e.technique ? tecn.descriviTecnica(e.technique) : null,
+                plural(e.sets.length, 'serie', 'serie'),
+                volEx > 0 ? fmtVolume(volEx) : null,
+                secEx > 0 ? fmtClock(secEx) : null,
+              ].filter(Boolean).join(' · '),
+            }),
           ]),
           el('a', {
             class: 'btn btn--ghost btn--sm',
@@ -135,24 +155,46 @@ export function renderSessionDetail(root, id) {
             'aria-label': 'Vedi esercizio',
           }, [icon('chev', 15)]),
         ]),
-        el('div', { class: 'sets' }, [
+        el('div', { class: 'sets', dataset: { campi: modes.modo(e.mode).campi.length } }, [
           el('div', { class: 'sets__head' }, [
             el('span', { text: '#' }),
-            el('span', { text: 'Peso' }),
-            el('span', { text: 'Rip.' }),
+            ...modes.intestazioni(e.mode).map((t) => el('span', { text: t })),
             el('span', { text: '' }),
           ]),
-          ...e.sets.map((x, i) =>
+          // Ogni serie, seguita dalle sue sotto-righe di tecnica: i cali di
+          // un drop set fanno parte del lavoro svolto e nel diario devono
+          // vedersi, non solo pesare nel totale.
+          ...e.sets.flatMap((x, i) => [
             el('div', { class: 'setrow', style: 'padding:6px 4px' }, [
               el('span', { class: 'setrow__n', text: String(i + 1) }),
-              el('span', { class: 'center num', text: x.weight ? `${x.weight} kg` : '—' }),
-              el('span', { class: 'center num', text: String(x.reps) }),
+              ...modes.modo(e.mode).campi.map((campo) => el('span', {
+                class: 'center num',
+                text: campo === 'weight' ? (x.weight ? `${fmtPeso(x.weight)} kg` : '—')
+                  : campo === 'seconds' ? `${x.seconds}s`
+                  : String(x.reps),
+              })),
               el('span', {}),
             ]),
-          ),
+            ...(x.extra || []).map((sub, k) =>
+              el('div', { class: 'setrow setrow--sub', style: 'padding:2px 4px' }, [
+                el('span', {
+                  class: 'setrow__n setrow__sublbl',
+                  text: tecn.tecnica(e.technique?.kind)?.etichettaSotto(k) || '↳',
+                }),
+                ...modes.modo(e.mode).campi.map((campo) => el('span', {
+                  class: 'center num',
+                  text: campo === 'weight' ? (sub.weight ? `${fmtPeso(sub.weight)} kg` : '—')
+                    : campo === 'seconds' ? '—'
+                    : String(sub.reps),
+                })),
+                el('span', {}),
+              ]),
+            ),
+          ]),
         ]),
       ]),
     );
+   }
   }
   root.append(lista);
 

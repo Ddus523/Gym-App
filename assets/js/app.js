@@ -9,6 +9,7 @@
 import { el, toast } from './ui.js';
 import * as data from './data.js';
 import * as store from './store.js';
+import * as audio from './audio.js';
 import { renderCatalog, renderExercise } from './views/catalog.js';
 import { renderRoutines, renderRoutine } from './views/routines.js';
 import { renderSession, setRerender } from './views/session.js';
@@ -117,6 +118,10 @@ async function avvia() {
   }
 
   setRerender(naviga);
+
+  // Su iPhone l'audio si attiva solo dentro un gesto dell'utente: aggancio
+  // il primo tocco, altrimenti il bip di fine recupero non suonerebbe mai.
+  audio.preparaSblocco();
 
   if (!location.hash) location.hash = '#/esercizi';
 

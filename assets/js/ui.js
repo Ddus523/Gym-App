@@ -38,6 +38,9 @@ export function icon(name, size = 20) {
     chart:   'M4 20V10m5 10V4m5 16v-7m5 7V8',
     down:    'M12 4v12m0 0l-5-5m5 5l5-5M4 20h16',
     up:      'M12 20V8m0 0l-5 5m5-5l5 5M4 4h16',
+    copy:    'M9 9h10v10H9zM5 15H4V5h10v1',
+    link:    'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1',
+    archive: 'M3 7h18v4H3zM5 11v9h14v-9M10 15h4',
     cog:     'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1v.2a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.8-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0-1.1-2.7H3a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 4.6 7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 2.7-1.1V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7h.2a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.4 1z',
   };
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -198,6 +201,10 @@ export function fmtVolume(kg) {
   return NF.format(Math.round(kg)) + ' kg';
 }
 
+/** Peso: mostra i decimali solo se ci sono, con la virgola italiana. */
+const NF_PESO = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 2 });
+export const fmtPeso = (kg) => NF_PESO.format(Math.round((kg || 0) * 100) / 100);
+
 export function fmtDate(iso) {
   return new Date(iso).toLocaleDateString('it-IT', {
     day: 'numeric', month: 'long', year: 'numeric',
@@ -233,6 +240,60 @@ export function fmtRelativeDay(iso) {
 
 /** Plurale semplice italiano. */
 export const plural = (n, one, many) => `${fmtNum(n)} ${n === 1 ? one : many}`;
+
+/* --- Numeri in ingresso --------------------------------------------------- */
+
+/**
+ * Converte in numero quello che l'utente ha digitato, accettando sia la
+ * virgola sia il punto come separatore decimale.
+ *
+ * Serve perche' `<input type="number">` con tastiera italiana e' una trappola:
+ * il browser considera "22,5" un valore non valido e restituisce stringa
+ * vuota, e digitandolo carattere per carattere si finisce con "5". I decimali
+ * non arrivavano mai al salvataggio.
+ */
+export function parseNum(v) {
+  if (v === null || v === undefined || v === '') return 0;
+  const n = Number(String(v).replace(',', '.').replace(/[^\d.\-]/g, ''));
+  return Number.isFinite(n) ? n : 0;
+}
+
+/**
+ * Campo numerico che non rifiuta la virgola. Usa `type="text"` con
+ * `inputmode`, cosi' sul telefono compare comunque il tastierino numerico ma
+ * il valore digitato resta leggibile.
+ *
+ * `decimali: false` accetta solo cifre intere (ripetizioni, secondi).
+ */
+export function numField(attrs = {}, { decimali = true } = {}) {
+  const campo = el('input', {
+    type: 'text',
+    inputmode: decimali ? 'decimal' : 'numeric',
+    autocomplete: 'off',
+    autocorrect: 'off',
+    spellcheck: 'false',
+    ...attrs,
+  });
+
+  campo.addEventListener('input', () => {
+    const ammessi = decimali ? /[^\d.,]/g : /[^\d]/g;
+    let v = campo.value.replace(ammessi, '');
+    if (decimali) {
+      // Un solo separatore decimale: tengo il primo e scarto gli altri.
+      const i = v.search(/[.,]/);
+      if (i !== -1) {
+        v = v.slice(0, i + 1) + v.slice(i + 1).replace(/[.,]/g, '');
+      }
+    }
+    if (v !== campo.value) {
+      const pos = campo.selectionStart - (campo.value.length - v.length);
+      campo.value = v;
+      try { campo.setSelectionRange(pos, pos); } catch { /* campo non ancora nel DOM */ }
+    }
+  });
+
+  return campo;
+}
 
 /* --- Varie ---------------------------------------------------------------- */
 

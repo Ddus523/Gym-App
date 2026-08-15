@@ -126,11 +126,28 @@ minuto.
 
 ## Note
 
-**Nomi degli esercizi.** Restano in inglese: sono 1.324 e in palestra la
-terminologia corrente è quella (*bench press*, *curl*, *lat pulldown*). Tutto
-il resto — istruzioni, zone del corpo, attrezzi, muscoli — è in italiano. La
-ricerca funziona con entrambe le lingue: "glutei" e "glutes" danno lo stesso
-risultato.
+**Nomi degli esercizi.** Tradotti in italiano da palestra: si traduce tutto
+tranne i termini che in sala si usano davvero in inglese (squat, curl, panca
+piana, lat machine, leg press). *barbell bench press* diventa «Panca piana con
+bilanciere», *cable seated row* diventa «Pulley ai cavi».
+
+La traduzione è compositiva, non parola per parola: l'attrezzo viene staccato
+dal nome, si riconosce il movimento col match più lungo possibile, il resto
+sono modificatori, e si ricompone nell'ordine italiano — movimento, distretto,
+posizione, presa, esecuzione, attrezzo. Copre il 98,6% del catalogo; i 18 nomi
+rimasti in inglese sono nomi propri della ginnastica (planche, maltese, skin
+the cat) che in italiano si chiamano allo stesso modo.
+
+Il nome originale resta visibile sotto il titolo nella scheda dell'esercizio, e
+la ricerca funziona in entrambe le lingue: «panca» e «bench» trovano le stesse
+cose. Per rigenerare la traduzione:
+
+```bash
+python3 tools/translate_names.py
+```
+
+Il glossario è in `tools/glossario.py`; lo script stampa la copertura e le
+parole non riconosciute, così si può ampliare a colpo sicuro.
 
 **Funzionamento offline.** C'è un service worker che tiene in cache
 l'applicazione e i media già visti. Le GIF non vengono precaricate: sono 129 MB

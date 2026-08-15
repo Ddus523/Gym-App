@@ -1,22 +1,33 @@
 /*
  * Allenamento in corso.
  *
- * Nota sul render: i campi peso/ripetizioni scrivono direttamente nello store
- * senza ridisegnare, altrimenti l'input perderebbe il focus a ogni tasto.
- * Si ridisegna solo sui cambi strutturali (aggiunta/rimozione di serie o
- * esercizi).
+ * Due modi di registrare, decisi dal tipo di blocco:
+ *
+ *   blocco singolo  -> l'esercizio con sotto le sue serie, una per riga.
+ *   blocco a giri   -> superserie, triset, circuiti. Si registra GIRO PER
+ *                      GIRO, con tutti gli esercizi del gruppo dentro lo
+ *                      stesso giro: e' l'ordine in cui li si esegue davvero,
+ *                      e mostrarli come liste separate obbligherebbe a
+ *                      saltare avanti e indietro fra una serie e l'altra.
+ *
+ * Nota sul render: i campi scrivono direttamente nello store senza
+ * ridisegnare, altrimenti l'input perderebbe il focus a ogni tasto. Si
+ * ridisegna solo sui cambi strutturali.
  */
 
 import {
   el, icon, toast, modal, confirmModal, emptyState, plural,
-  fmtVolume, fmtDuration, fmtClock, debounce,
+  fmtVolume, fmtDuration, fmtClock, debounce, numField, parseNum,
 } from '../ui.js';
 import * as data from '../data.js';
 import * as store from '../store.js';
 import { creditFooter } from './catalog.js';
 import { avviaDaScheda } from './routines.js';
+import * as audio from '../audio.js';
+import * as modes from '../modes.js';
+import * as tec from '../techniques.js';
 
-let restTimer = null;   // { node, interval } del pannello di recupero
+let restTimer = null;
 
 export function renderSession(root) {
   const attiva = store.getActive();
@@ -35,7 +46,7 @@ function renderAvvio(root) {
     ]),
     el('button', {
       class: 'btn btn--primary btn--block',
-      'on:click': async () => {
+      'on:click': () => {
         store.startSession(null);
         location.hash = '#/allena';
         rerender();
@@ -54,7 +65,10 @@ function renderAvvio(root) {
           }, [
             el('div', { class: 'row__main' }, [
               el('div', { class: 'row__title', text: r.name }),
-              el('div', { class: 'row__sub', text: plural((r.items || []).length, 'esercizio', 'esercizi') }),
+              el('div', {
+                class: 'row__sub',
+                text: plural(store.itemsDi(r).length, 'esercizio', 'esercizi'),
+              }),
             ]),
             el('div', { class: 'row__chev' }, [icon('play', 18)]),
           ]),
@@ -81,15 +95,24 @@ function renderAvvio(root) {
 
 function renderInCorso(root, sessione) {
   const iniziata = new Date(sessione.startedAt);
-
   const testaVolume = el('span', { class: 'num' });
   const testaDurata = el('span', { class: 'num' });
 
   const aggiornaTesta = () => {
-    const vol = sessione.entries.reduce((t, e) =>
-      t + e.sets.reduce((s, x) => s + (x.done ? (Number(x.weight) || 0) * (Number(x.reps) || 0) : 0), 0), 0);
-    const fatte = sessione.entries.reduce((t, e) => t + e.sets.filter((s) => s.done).length, 0);
-    testaVolume.textContent = `${fmtVolume(vol)} · ${plural(fatte, 'serie', 'serie')}`;
+    let vol = 0; let secondi = 0; let fatte = 0;
+    for (const e of store.entriesDi(sessione)) {
+      for (const s of e.sets) {
+        if (!s.done) continue;
+        fatte += 1;
+        vol += store.volumeSerieCompleta(numerizza(s), e);
+        secondi += modes.secondiSerie({ seconds: parseNum(s.seconds) }, e.mode);
+      }
+    }
+    testaVolume.textContent = [
+      vol > 0 ? fmtVolume(vol) : null,
+      secondi > 0 ? fmtClock(secondi) : null,
+      plural(fatte, 'serie', 'serie'),
+    ].filter(Boolean).join(' · ');
     testaDurata.textContent = fmtDuration(Date.now() - iniziata.getTime());
   };
 
@@ -105,9 +128,9 @@ function renderInCorso(root, sessione) {
   const contenitore = el('div');
   root.append(contenitore);
 
-  function ridisegnaEsercizi() {
+  function ridisegna() {
     contenitore.replaceChildren();
-    if (!sessione.entries.length) {
+    if (!sessione.blocks.length) {
       contenitore.append(
         emptyState({
           iconName: 'dumbbell',
@@ -115,40 +138,43 @@ function renderInCorso(root, sessione) {
           text: 'Aggiungi il primo esercizio per iniziare a registrare.',
           action: el('button', {
             class: 'btn btn--primary', text: 'Aggiungi esercizio',
-            'on:click': () => scegliEsercizio(sessione, ridisegnaEsercizi),
+            'on:click': () => scegliEsercizio(sessione, ridisegna),
           }),
         }),
       );
       return;
     }
-    sessione.entries.forEach((entry, idx) => {
-      contenitore.append(bloccoEsercizio(sessione, entry, idx, ridisegnaEsercizi, aggiornaTesta));
+    sessione.blocks.forEach((b, i) => {
+      contenitore.append(
+        tec.aGiri(b.type)
+          ? bloccoAGiri(sessione, b, i, ridisegna, aggiornaTesta)
+          : bloccoSingolo(sessione, b, i, ridisegna, aggiornaTesta),
+      );
     });
   }
 
-  ridisegnaEsercizi();
+  ridisegna();
   aggiornaTesta();
-
   const orologio = setInterval(aggiornaTesta, 30000);
 
   root.append(
     el('div', { class: 'cluster mt' }, [
       el('button', {
         class: 'btn btn--ghost',
-        'on:click': () => scegliEsercizio(sessione, ridisegnaEsercizi),
+        'on:click': () => scegliEsercizio(sessione, ridisegna),
       }, [icon('plus', 16), 'Aggiungi esercizio']),
     ]),
     el('div', { class: 'stack mt' }, [
       el('button', {
         class: 'btn btn--primary btn--block',
         'on:click': async () => {
-          const fatte = sessione.entries.reduce((t, e) => t + e.sets.filter((s) => s.done).length, 0);
+          const fatte = store.entriesDi(sessione)
+            .reduce((t, e) => t + e.sets.filter((s) => s.done).length, 0);
           if (!fatte) {
             const ok = await confirmModal({
               title: 'Nessuna serie completata',
               message: 'Non hai spuntato nessuna serie: non verrà salvato niente nel diario. Chiudere comunque?',
-              confirmLabel: 'Chiudi',
-              danger: true,
+              confirmLabel: 'Chiudi', danger: true,
             });
             if (!ok) return;
           }
@@ -170,8 +196,7 @@ function renderInCorso(root, sessione) {
           const ok = await confirmModal({
             title: 'Annullare l\'allenamento?',
             message: 'Tutto quello che hai registrato in questa sessione andrà perso.',
-            confirmLabel: 'Annulla allenamento',
-            danger: true,
+            confirmLabel: 'Annulla allenamento', danger: true,
           });
           if (!ok) return;
           fermaRecupero();
@@ -188,76 +213,160 @@ function renderInCorso(root, sessione) {
   return () => { clearInterval(orologio); fermaRecupero(); };
 }
 
-/* --- Blocco di un esercizio ----------------------------------------------- */
+const numerizza = (s) => ({
+  weight: parseNum(s.weight),
+  reps: parseNum(s.reps),
+  seconds: parseNum(s.seconds),
+  extra: (s.extra || []).map((x) => ({ weight: parseNum(x.weight), reps: parseNum(x.reps) })),
+});
 
-function bloccoEsercizio(sessione, entry, idx, ridisegna, aggiornaTesta) {
+/* --- Riga di una serie ----------------------------------------------------- */
+
+/**
+ * Costruisce una riga di registrazione, con le sue eventuali sotto-righe di
+ * tecnica. Usata sia dai blocchi singoli sia da quelli a giri, cosi' il
+ * comportamento (eredita dalla precedente, avvia il recupero) resta uno solo.
+ */
+function rigaSerie({ entry, serie, indice, etichetta, salva, aggiornaTesta, alCompletamento }) {
+  const campi = modes.modo(entry.mode).campi;
+  const riga = el('div', { class: `setrow ${serie.done ? 'is-done' : ''}` });
+  const inputs = {};
+
+  for (const campo of campi) {
+    const conf = {
+      weight: { ph: '0', dec: true, lbl: 'Peso' },
+      reps: { ph: entry.targetReps || '0', dec: false, lbl: 'Ripetizioni' },
+      seconds: { ph: String(entry.targetTime || 30), dec: false, lbl: 'Secondi' },
+    }[campo];
+    const inp = numField({
+      value: serie[campo] ?? '', placeholder: conf.ph,
+      'aria-label': `${conf.lbl} ${etichetta}`,
+    }, { decimali: conf.dec });
+    inp.addEventListener('input', () => {
+      serie[campo] = inp.value;
+      salva();
+      aggiornaTesta();
+      aggiornaSuggerimentiDrop();
+    });
+    inputs[campo] = inp;
+  }
+
+  // Sotto-righe: drop set, rest-pause, cluster.
+  const sotto = el('div', { class: 'subsets' });
+  const campiSotto = tec.campiSotto(entry.technique);
+  const eredita = tec.ereditaPeso(entry.technique);
+
+  function aggiornaSuggerimentiDrop() {
+    if (entry.technique?.kind !== 'dropset') return;
+    (serie.extra || []).forEach((x, k) => {
+      const inp = sotto.querySelectorAll('.subrow')[k]?.querySelector('input[data-campo="weight"]');
+      if (inp && !x.weight) {
+        inp.placeholder = String(tec.pesoDropSuggerito(parseNum(serie.weight), entry.technique, k));
+      }
+    });
+  }
+
+  function disegnaSotto() {
+    sotto.replaceChildren();
+    if (!campiSotto.length) return;
+    (serie.extra || []).forEach((x, k) => {
+      const sub = el('div', { class: 'subrow' });
+      sub.append(el('span', {
+        class: 'subrow__lbl',
+        text: tec.tecnica(entry.technique.kind).etichettaSotto(k),
+      }));
+      for (const campo of campiSotto) {
+        const inp = numField({
+          value: x[campo] ?? '',
+          placeholder: campo === 'weight'
+            ? String(tec.pesoDropSuggerito(parseNum(serie.weight), entry.technique, k))
+            : '0',
+          dataset: { campo },
+          'aria-label': `${campo === 'weight' ? 'Peso' : 'Ripetizioni'} ${tec.tecnica(entry.technique.kind).etichettaSotto(k)}`,
+        }, { decimali: campo === 'weight' });
+        inp.addEventListener('input', () => {
+          x[campo] = inp.value;
+          salva();
+          aggiornaTesta();
+        });
+        sub.append(inp);
+      }
+      // Nel rest-pause e nel cluster il carico non cambia: lo ricordo invece
+      // di far ridigitare lo stesso numero a ogni ripresa.
+      if (eredita) {
+        sub.append(el('span', { class: 'subrow__eco num', text: serie.weight ? `${serie.weight} kg` : '' }));
+      }
+      sotto.append(sub);
+    });
+  }
+
+  const spunta = el('button', {
+    class: 'setcheck', type: 'button',
+    'aria-pressed': String(!!serie.done),
+    'aria-label': `Completa ${etichetta}`,
+    'on:click': () => {
+      serie.done = !serie.done;
+      if (serie.done) {
+        const prec = indice > 0 ? entry.sets[indice - 1] : null;
+        for (const campo of campi) {
+          if (!serie[campo] && prec?.[campo]) serie[campo] = prec[campo];
+        }
+        if (campi.includes('reps') && !serie.reps && /^\d+$/.test(entry.targetReps || '')) {
+          serie.reps = entry.targetReps;
+        }
+        if (campi.includes('seconds') && !serie.seconds && entry.targetTime) {
+          serie.seconds = String(entry.targetTime);
+        }
+        for (const campo of campi) inputs[campo].value = serie[campo] ?? '';
+        disegnaSotto();
+      }
+      store.updateActive(() => {});
+      riga.classList.toggle('is-done', serie.done);
+      spunta.setAttribute('aria-pressed', String(!!serie.done));
+      aggiornaTesta();
+      if (serie.done) alCompletamento?.();
+    },
+  }, [icon('check', 18)]);
+
+  riga.append(
+    el('span', { class: 'setrow__n', text: etichetta.replace(/[^\d]/g, '') || '·' }),
+    ...campi.map((c) => inputs[c]),
+    spunta,
+  );
+
+  disegnaSotto();
+  return { riga, sotto, inputs, campi };
+}
+
+/* --- Blocco singolo -------------------------------------------------------- */
+
+function bloccoSingolo(sessione, b, bi, ridisegnaTutto, aggiornaTesta) {
+  const entry = b.entries[0];
   const salva = debounce(() => store.updateActive(() => {}), 400);
+  const campi = modes.modo(entry.mode).campi;
 
-  const righe = el('div', { class: 'sets' });
+  const righe = el('div', { class: 'sets', dataset: { campi: campi.length } });
 
-  const intestazione = el('div', { class: 'sets__head' }, [
-    el('span', { text: '#' }),
-    el('span', { text: 'Peso (kg)' }),
-    el('span', { text: 'Ripetizioni' }),
-    el('span', { text: '' }),
-  ]);
-
-  function disegnaRighe() {
-    righe.replaceChildren(intestazione);
+  function disegna() {
+    righe.replaceChildren(
+      el('div', { class: 'sets__head' }, [
+        el('span', { text: '#' }),
+        ...modes.intestazioni(entry.mode).map((t) => el('span', { text: t })),
+        el('span', { text: '' }),
+      ]),
+    );
 
     entry.sets.forEach((serie, i) => {
-      const peso = el('input', {
-        type: 'number', inputmode: 'decimal', step: '0.5', min: '0',
-        value: serie.weight ?? '', placeholder: '0',
-        'aria-label': `Peso serie ${i + 1}`,
-      });
-      const reps = el('input', {
-        type: 'number', inputmode: 'numeric', min: '0',
-        value: serie.reps ?? '',
-        // L'obiettivo della scheda fa da suggerimento, non da valore.
-        placeholder: entry.targetReps || '0',
-        'aria-label': `Ripetizioni serie ${i + 1}`,
-      });
-
-      const riga = el('div', { class: `setrow ${serie.done ? 'is-done' : ''}` });
-
-      const spunta = el('button', {
-        class: 'setcheck', type: 'button',
-        'aria-pressed': String(!!serie.done),
-        'aria-label': `Completa serie ${i + 1}`,
-        'on:click': () => {
-          serie.done = !serie.done;
-          // Se spunto senza aver scritto nulla, eredito dalla serie precedente:
-          // in palestra si ripete quasi sempre lo stesso carico.
-          if (serie.done) {
-            const prec = entry.sets[i - 1];
-            if (!serie.weight && prec?.weight) serie.weight = prec.weight;
-            if (!serie.reps && prec?.reps) serie.reps = prec.reps;
-            // Nessuna serie precedente da cui copiare: se l'obiettivo della
-            // scheda e' un numero secco ("10") lo uso, se e' un intervallo
-            // ("8-12") lascio vuoto e decide l'utente.
-            if (!serie.reps && /^\d+$/.test(entry.targetReps || '')) {
-              serie.reps = entry.targetReps;
-            }
-            peso.value = serie.weight ?? '';
-            reps.value = serie.reps ?? '';
-          }
-          store.updateActive(() => {});
-          riga.classList.toggle('is-done', serie.done);
-          spunta.setAttribute('aria-pressed', String(!!serie.done));
-          aggiornaTesta();
-          if (serie.done && entry.restSec > 0) avviaRecupero(entry.restSec);
+      const { riga, sotto } = rigaSerie({
+        entry, serie, indice: i, etichetta: `serie ${i + 1}`, salva, aggiornaTesta,
+        alCompletamento: () => {
+          if (entry.restSec > 0) avviaRecupero(entry.restSec);
         },
-      }, [icon('check', 18)]);
-
-      peso.addEventListener('input', () => { serie.weight = peso.value; salva(); aggiornaTesta(); });
-      reps.addEventListener('input', () => { serie.reps = reps.value; salva(); aggiornaTesta(); });
-
-      riga.append(
-        el('span', { class: 'setrow__n', text: String(i + 1) }),
-        peso, reps, spunta,
-      );
-      righe.append(riga);
+      });
+      righe.append(riga, sotto);
+      if (campi.includes('seconds')) {
+        sotto.before(cronometro(riga.querySelector('input'), serie, salva, aggiornaTesta));
+      }
     });
 
     righe.append(
@@ -265,52 +374,203 @@ function bloccoEsercizio(sessione, entry, idx, ridisegna, aggiornaTesta) {
         class: 'sets__add', type: 'button',
         'on:click': () => {
           const ultima = entry.sets[entry.sets.length - 1];
-          entry.sets.push({ weight: ultima?.weight ?? '', reps: ultima?.reps ?? '', done: false });
+          const nuova = store.serieVuota(entry.technique);
+          for (const campo of campi) nuova[campo] = ultima?.[campo] ?? '';
+          entry.sets.push(nuova);
           store.updateActive(() => {});
-          disegnaRighe();
+          disegna();
         },
       }, ['+ Aggiungi serie']),
     );
   }
 
-  disegnaRighe();
+  disegna();
 
   return el('div', { class: 'exblock' }, [
-    el('div', { class: 'exblock__head' }, [
-      el('div', { class: 'exblock__thumb' }, [
-        el('img', {
-          src: data.thumbUrlFor(entry.exId, entry.mediaId),
-          alt: '', loading: 'lazy', decoding: 'async',
-        }),
-      ]),
-      el('div', { class: 'exblock__name' }, [
-        entry.name,
-        el('small', {
-          text: [
-            entry.targetReps ? `obiettivo ${entry.targetReps}` : null,
-            entry.restSec ? `recupero ${entry.restSec}s` : 'senza recupero',
-          ].filter(Boolean).join(' · '),
-        }),
+    testaEsercizio(entry, sessione, bi, 0, ridisegnaTutto, aggiornaTesta),
+    righe,
+  ]);
+}
+
+/* --- Blocco a giri: superserie, triset, circuiti --------------------------- */
+
+function bloccoAGiri(sessione, b, bi, ridisegnaTutto, aggiornaTesta) {
+  const salva = debounce(() => store.updateActive(() => {}), 400);
+  const def = tec.blocco(b.type);
+  const giri = Math.max(1, b.entries[0]?.sets.length || b.rounds || 3);
+
+  const corpo = el('div', { class: 'giri' });
+
+  function disegna() {
+    corpo.replaceChildren();
+
+    for (let g = 0; g < giri; g++) {
+      const intestazioneGiro = el('div', { class: 'giro__head' }, [
+        el('span', { class: 'giro__n', text: `Giro ${g + 1}` }),
+        el('span', { class: 'giro__di', text: `di ${giri}` }),
+      ]);
+      const lista = el('div', { class: 'giro__lista' });
+
+      b.entries.forEach((entry, ei) => {
+        const serie = entry.sets[g];
+        if (!serie) return;
+        const campi = modes.modo(entry.mode).campi;
+
+        const { riga, sotto } = rigaSerie({
+          entry, serie, indice: g, etichetta: `${data.nomeDi(entry.exId, entry.name)} giro ${g + 1}`,
+          salva, aggiornaTesta,
+          alCompletamento: () => {
+            // Dentro il giro si passa subito all'esercizio dopo: il recupero
+            // vero arriva a fine giro. Se il blocco prevede una pausa breve
+            // fra un esercizio e l'altro, la rispetto.
+            const ultimo = ei === b.entries.length - 1;
+            if (ultimo) {
+              if (b.restAfter > 0) avviaRecupero(b.restAfter, `fine giro ${g + 1}`);
+            } else if (b.restInside > 0) {
+              avviaRecupero(b.restInside, 'cambio esercizio');
+            }
+          },
+        });
+
+        lista.append(
+          el('div', { class: 'giro__ex' }, [
+            el('div', { class: 'giro__nome' }, [
+              el('div', { class: 'giro__thumb' }, [
+                el('img', {
+                  src: data.thumbUrlFor(entry.exId, entry.mediaId),
+                  alt: '', loading: 'lazy', decoding: 'async',
+                }),
+              ]),
+              el('span', {}, [
+                data.nomeDi(entry.exId, entry.name),
+                entry.technique
+                  ? el('small', { class: 'tecnica-badge', text: tec.descriviTecnica(entry.technique) })
+                  : null,
+              ]),
+            ]),
+            el('div', { class: 'sets', dataset: { campi: campi.length } }, [riga, sotto]),
+          ]),
+        );
+      });
+
+      corpo.append(el('div', { class: 'giro' }, [intestazioneGiro, lista]));
+    }
+
+    corpo.append(
+      el('button', {
+        class: 'sets__add', type: 'button',
+        'on:click': () => {
+          for (const entry of b.entries) entry.sets.push(store.serieVuota(entry.technique));
+          store.updateActive(() => {});
+          ridisegnaTutto();
+        },
+      }, ['+ Aggiungi un giro']),
+    );
+  }
+
+  disegna();
+
+  return el('div', { class: 'exblock exblock--gruppo' }, [
+    el('div', { class: 'gruppo__head' }, [
+      el('div', {}, [
+        el('span', { class: 'gruppo__tipo', text: def.nome }),
+        el('span', { class: 'gruppo__meta', text: `${giri} giri · ${b.entries.length} esercizi` }),
       ]),
       el('button', {
-        class: 'btn btn--ghost btn--sm', 'aria-label': 'Rimuovi esercizio',
+        class: 'btn btn--ghost btn--sm', 'aria-label': 'Rimuovi gruppo',
         'on:click': async () => {
           const ok = await confirmModal({
-            title: 'Rimuovere l\'esercizio?',
-            message: entry.name,
-            confirmLabel: 'Rimuovi',
-            danger: true,
+            title: 'Rimuovere il gruppo?',
+            message: b.entries.map((e) => data.nomeDi(e.exId, e.name)).join(', '),
+            confirmLabel: 'Rimuovi', danger: true,
           });
           if (!ok) return;
-          sessione.entries.splice(idx, 1);
+          sessione.blocks.splice(bi, 1);
           store.updateActive(() => {});
-          ridisegna();
+          ridisegnaTutto();
           aggiornaTesta();
         },
       }, [icon('trash', 15)]),
     ]),
-    righe,
+    corpo,
   ]);
+}
+
+/* --- Testata di un esercizio ----------------------------------------------- */
+
+function testaEsercizio(entry, sessione, bi, ei, ridisegnaTutto, aggiornaTesta) {
+  return el('div', { class: 'exblock__head' }, [
+    el('div', { class: 'exblock__thumb' }, [
+      el('img', {
+        src: data.thumbUrlFor(entry.exId, entry.mediaId),
+        alt: '', loading: 'lazy', decoding: 'async',
+      }),
+    ]),
+    el('div', { class: 'exblock__name' }, [
+      data.nomeDi(entry.exId, entry.name),
+      el('small', {
+        text: [
+          entry.technique ? tec.descriviTecnica(entry.technique) : null,
+          entry.targetReps ? `obiettivo ${entry.targetReps}` : null,
+          entry.restSec ? `recupero ${entry.restSec}s` : 'senza recupero',
+        ].filter(Boolean).join(' · '),
+      }),
+    ]),
+    el('button', {
+      class: 'btn btn--ghost btn--sm', 'aria-label': 'Rimuovi esercizio',
+      'on:click': async () => {
+        const ok = await confirmModal({
+          title: 'Rimuovere l\'esercizio?', message: data.nomeDi(entry.exId, entry.name),
+          confirmLabel: 'Rimuovi', danger: true,
+        });
+        if (!ok) return;
+        sessione.blocks.splice(bi, 1);
+        store.updateActive(() => {});
+        ridisegnaTutto();
+        aggiornaTesta();
+      },
+    }, [icon('trash', 15)]),
+  ]);
+}
+
+/* --- Cronometro per le serie a tempo -------------------------------------- */
+
+function cronometro(campoSecondi, serie, salva, aggiornaTesta) {
+  const display = el('span', { class: 'crono__t num', text: '0:00' });
+  let interval = null;
+  let da = 0;
+
+  const bottone = el('button', {
+    class: 'crono__btn', type: 'button', 'aria-label': 'Avvia cronometro',
+  }, [icon('play', 15), 'Cronometro']);
+
+  const ferma = (scrivi) => {
+    if (!interval) return;
+    clearInterval(interval);
+    interval = null;
+    const trascorsi = Math.round((Date.now() - da) / 1000);
+    if (scrivi && trascorsi > 0) {
+      serie.seconds = String(trascorsi);
+      campoSecondi.value = serie.seconds;
+      salva();
+      aggiornaTesta();
+    }
+    bottone.replaceChildren(icon('play', 15), document.createTextNode('Cronometro'));
+    bottone.classList.remove('is-running');
+  };
+
+  bottone.addEventListener('click', () => {
+    if (interval) { ferma(true); return; }
+    da = Date.now();
+    display.textContent = '0:00';
+    bottone.replaceChildren(icon('check', 15), document.createTextNode('Ferma'));
+    bottone.classList.add('is-running');
+    interval = setInterval(() => {
+      display.textContent = fmtClock(Math.round((Date.now() - da) / 1000));
+    }, 250);
+  });
+
+  return el('div', { class: 'crono' }, [bottone, display]);
 }
 
 /* --- Scelta di un esercizio da aggiungere --------------------------------- */
@@ -319,8 +579,7 @@ function scegliEsercizio(sessione, dopo) {
   modal((close) => {
     const frag = document.createDocumentFragment();
     const input = el('input', {
-      class: 'input', type: 'search', placeholder: 'Cerca un esercizio…',
-      autocomplete: 'off',
+      class: 'input', type: 'search', placeholder: 'Cerca un esercizio…', autocomplete: 'off',
     });
     const lista = el('div', { class: 'list', style: 'max-height:50vh;overflow-y:auto' });
 
@@ -336,13 +595,13 @@ function scegliEsercizio(sessione, dopo) {
           el('button', {
             class: 'row', type: 'button',
             'on:click': () => {
-              sessione.entries.push({
-                exId: ex.i,
-                name: ex.n,
-                mediaId: ex.m,
+              const modo = modes.modoSuggerito(ex);
+              sessione.blocks.push(store.bloccoSingolo({
+                exId: ex.i, name: ex.n, mediaId: ex.m, mode: modo, technique: null,
                 restSec: store.getSettings().restDefault,
-                sets: [{ weight: '', reps: '', done: false }],
-              });
+                targetReps: '', targetTime: modes.haCampo(modo, 'seconds') ? 30 : null,
+                sets: [store.serieVuota(null)],
+              }));
               store.updateActive(() => {});
               close();
               dopo();
@@ -352,7 +611,7 @@ function scegliEsercizio(sessione, dopo) {
               el('img', { src: data.thumbUrl(ex), alt: '', loading: 'lazy', decoding: 'async' }),
             ]),
             el('div', { class: 'row__main' }, [
-              el('div', { class: 'row__title', text: ex.n }),
+              el('div', { class: 'row__title', text: data.nome(ex) }),
               el('div', { class: 'row__sub', text: `${data.labelTarget(ex.t)} · ${data.labelEquipment(ex.e)}` }),
             ]),
           ]),
@@ -377,15 +636,17 @@ function scegliEsercizio(sessione, dopo) {
 
 /* --- Timer di recupero ---------------------------------------------------- */
 
-function avviaRecupero(secondi) {
+function avviaRecupero(secondi, motivo = '') {
   fermaRecupero();
-
   let rimasti = secondi;
+
   const tempo = el('span', { class: 'rest__time', text: fmtClock(rimasti) });
   const fill = el('div', { class: 'rest__fill', style: 'width:100%' });
-
   const node = el('div', { class: 'rest', role: 'timer', 'aria-label': 'Recupero' }, [
-    tempo,
+    el('div', {}, [
+      tempo,
+      motivo ? el('small', { class: 'rest__motivo', text: motivo }) : null,
+    ]),
     el('div', { class: 'rest__bar' }, [fill]),
     el('button', {
       class: 'rest__x', type: 'button', 'aria-label': 'Chiudi timer',
@@ -394,13 +655,17 @@ function avviaRecupero(secondi) {
   ]);
   document.body.append(node);
 
+  const conSuono = store.getSettings().sound !== false;
+
   const interval = setInterval(() => {
     rimasti -= 1;
     tempo.textContent = fmtClock(Math.max(0, rimasti));
     fill.style.width = `${Math.max(0, (rimasti / secondi) * 100)}%`;
+    if (conSuono && rimasti > 0 && rimasti <= 3) audio.bipConto();
     if (rimasti <= 0) {
       clearInterval(interval);
       tempo.textContent = 'Vai!';
+      if (conSuono) audio.bipFine();
       navigator.vibrate?.([120, 60, 120]);
       setTimeout(fermaRecupero, 2500);
     }
@@ -416,6 +681,5 @@ function fermaRecupero() {
   restTimer = null;
 }
 
-/* Il router espone questa funzione per ridisegnare la vista corrente. */
 let rerender = () => {};
 export function setRerender(fn) { rerender = fn; }

@@ -1,6 +1,7 @@
 /* Statistiche: numeri sintetici, volume settimanale, distribuzione muscolare. */
 
-import { el, emptyState, plural, fmtVolume, fmtNum } from '../ui.js';
+import { el, emptyState, plural, fmtVolume, fmtNum, fmtPeso, fmtDateShort, fmtClock } from '../ui.js';
+import * as modes from '../modes.js';
 import * as data from '../data.js';
 import * as store from '../store.js';
 import { creditFooter } from './catalog.js';
@@ -36,14 +37,19 @@ export function renderStats(root) {
   const settimane = raggruppaPerSettimana(sessioni, SETTIMANE);
   const questaSettimana = settimane[settimane.length - 1];
 
-  root.append(
-    el('div', { class: 'kpis' }, [
-      kpi(fmtNum(sessioni.length), '', 'Allenamenti'),
-      kpi(fmtVolume(volumeTot), '', 'Volume totale'),
-      kpi(fmtNum(serieTot), '', 'Serie totali'),
-      kpi(String(questaSettimana.count), '', 'Questa settimana'),
-    ]),
-  );
+  const secondiTot = sessioni.reduce((t, s) => t + store.sessionSeconds(s), 0);
+
+  const riquadri = [
+    kpi(fmtNum(sessioni.length), '', 'Allenamenti'),
+    kpi(fmtVolume(volumeTot), '', 'Volume totale'),
+    kpi(fmtNum(serieTot), '', 'Serie totali'),
+    kpi(String(questaSettimana.count), '', 'Questa settimana'),
+  ];
+  // Compare solo se ci sono esercizi a tempo: a chi fa solo sala pesi non
+  // serve un riquadro fisso sempre a zero.
+  if (secondiTot > 0) riquadri.push(kpi(fmtClock(secondiTot), '', 'Tempo a cronometro'));
+
+  root.append(el('div', { class: 'kpis' }, riquadri));
 
   /* --- Volume per settimana ---------------------------------------------- */
 
@@ -61,8 +67,8 @@ export function renderStats(root) {
 
   const perEsercizio = new Map();
   for (const s of sessioni) {
-    for (const e of s.entries) {
-      const vol = e.sets.reduce((t, x) => t + x.weight * x.reps, 0);
+    for (const e of store.entriesDi(s)) {
+      const vol = store.entryVolume(e);
       const prec = perEsercizio.get(e.exId) || { name: e.name, volume: 0, serie: 0 };
       prec.volume += vol;
       prec.serie += e.sets.length;
@@ -81,7 +87,7 @@ export function renderStats(root) {
         el('div', { class: 'bars' }, top.map(([exId, v]) =>
           el('div', { class: 'bars__item' }, [
             el('div', { class: 'bars__top' }, [
-              el('b', { text: v.name }),
+              el('b', { text: data.nomeDi(exId, v.name) }),
               el('span', { text: fmtVolume(v.volume) }),
             ]),
             el('div', { class: 'bars__track' }, [
@@ -93,11 +99,45 @@ export function renderStats(root) {
     ]),
   );
 
+  /* --- Record personali ---------------------------------------------------- */
+
+  const record = store.tuttiIRecord();
+  if (record.length) {
+    root.append(
+      el('div', { class: 'section' }, [
+        el('div', { class: 'section__head' }, [
+          el('h2', { text: 'Record personali' }),
+          el('span', { class: 'faint', text: 'serie migliore' }),
+        ]),
+        el('div', { class: 'list' }, record.slice(0, 10).map((r) =>
+          el('a', { class: 'row', href: `#/esercizi/${r.exId}` }, [
+            el('div', { class: 'row__main' }, [
+              el('div', { class: 'row__title', text: data.nomeDi(r.exId, r.name) }),
+              el('div', {
+                class: 'row__sub',
+                text: [
+                  fmtDateShort(r.migliorSerie.date),
+                  r.miglior1RM ? `massimale stimato ${fmtPeso(r.miglior1RM.valore)} kg` : null,
+                ].filter(Boolean).join(' · '),
+              }),
+            ]),
+            el('div', { class: 'row__side' }, [
+              el('div', {
+                class: 'num', style: 'font-weight:700',
+                text: modes.descriviSerie(r.migliorSerie, r.mode, fmtPeso),
+              }),
+            ]),
+          ]),
+        )),
+      ]),
+    );
+  }
+
   /* --- Distribuzione per zona del corpo ----------------------------------- */
 
   const perZona = new Map();
   for (const s of sessioni) {
-    for (const e of s.entries) {
+    for (const e of store.entriesDi(s)) {
       const ex = data.getExercise(e.exId);
       if (!ex) continue;
       const serie = e.sets.length;

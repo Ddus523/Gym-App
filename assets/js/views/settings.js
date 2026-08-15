@@ -11,6 +11,7 @@ import {
   el, icon, toast, modal, confirmModal, plural, fmtDate,
 } from '../ui.js';
 import * as store from '../store.js';
+import * as audio from '../audio.js';
 import { creditFooter } from './catalog.js';
 
 export function renderSettings(root) {
@@ -91,16 +92,49 @@ export function renderSettings(root) {
     toast('Preferenza salvata', 'ok');
   });
 
+  const suonoAttivo = impostazioni.sound !== false;
+  const interruttore = el('input', { type: 'checkbox', class: 'switch__input' });
+  interruttore.checked = suonoAttivo;
+  interruttore.addEventListener('change', () => {
+    store.setSettings({ sound: interruttore.checked });
+    if (interruttore.checked) audio.provaSuono();
+    toast(interruttore.checked ? 'Suono attivato' : 'Suono disattivato', 'ok');
+  });
+
   root.append(
     el('div', { class: 'section' }, [
       el('div', { class: 'section__head' }, [el('h2', { text: 'Preferenze' })]),
       el('div', { class: 'panel' }, [
-        el('label', { class: 'field', style: 'margin:0;max-width:220px' }, [
+        el('label', { class: 'field', style: 'margin:0 0 18px;max-width:220px' }, [
           el('span', { text: 'Recupero predefinito (secondi)' }),
           recupero,
         ]),
-        el('p', { class: 'faint', style: 'margin:10px 0 0;font-size:13px' },
+        el('p', { class: 'faint', style: 'margin:-12px 0 18px;font-size:13px' },
           ['Usato quando aggiungi un esercizio senza specificare il recupero.']),
+
+        el('label', { class: 'switch' }, [
+          interruttore,
+          el('span', { class: 'switch__track' }, [el('span', { class: 'switch__knob' })]),
+          el('span', {}, [
+            el('b', { text: 'Suono del timer' }),
+            el('small', { class: 'faint', style: 'display:block;font-size:12.5px;margin-top:2px' },
+              ['Tre bip negli ultimi secondi, poi il segnale di fine recupero.']),
+          ]),
+        ]),
+
+        !audio.disponibile()
+          ? el('p', { class: 'faint', style: 'margin:12px 0 0;font-size:12.5px' },
+            ['Questo browser non supporta l\'audio sintetizzato.'])
+          : el('div', { class: 'cluster', style: 'margin-top:12px' }, [
+            el('button', {
+              class: 'btn btn--sm', text: 'Ascolta l\'anteprima',
+              'on:click': () => audio.provaSuono(),
+            }),
+          ]),
+
+        el('p', { class: 'faint', style: 'margin:12px 0 0;font-size:12.5px' },
+          ['Su iPhone l\'interruttore fisico del silenzioso zittisce anche questo suono: ' +
+           'è una limitazione di iOS, non un difetto del sito.']),
       ]),
     ]),
   );

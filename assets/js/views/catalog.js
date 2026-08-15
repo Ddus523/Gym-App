@@ -1,6 +1,11 @@
 /* Catalogo esercizi: griglia con ricerca e filtri, piu' la scheda dettaglio. */
 
-import { el, icon, toast, modal, promptModal, emptyState, backLink, debounce, plural, fmtDateShort } from '../ui.js';
+import {
+  el, icon, toast, modal, promptModal, emptyState, backLink, debounce,
+  plural, fmtDateShort, fmtPeso, fmtVolume, uid,
+} from '../ui.js';
+import { graficoLinea } from '../chart.js';
+import * as modes from '../modes.js';
 import * as data from '../data.js';
 import * as store from '../store.js';
 
@@ -170,14 +175,14 @@ function cardEsercizio(ex) {
     el('div', { class: 'card__media' }, [
       el('img', {
         src: data.thumbUrl(ex),
-        alt: ex.n,
+        alt: data.nome(ex),
         loading: 'lazy',
         decoding: 'async',
         width: 180, height: 180,
       }),
     ]),
     el('div', { class: 'card__body' }, [
-      el('div', { class: 'card__name', text: ex.n }),
+      el('div', { class: 'card__name', text: data.nome(ex) }),
       el('div', { class: 'card__meta' }, [
         el('b', { text: data.labelTarget(ex.t) }),
         el('span', { text: '·' }),
@@ -205,12 +210,17 @@ export async function renderExercise(root, id) {
     el('div', { class: 'detail__media' }, [
       el('img', {
         src: data.gifUrl(ex),
-        alt: `Animazione: ${ex.n}`,
+        alt: `Animazione: ${data.nome(ex)}`,
         width: 180, height: 180,
         decoding: 'async',
       }),
     ]),
-    el('h1', { class: 'detail__title', text: ex.n }),
+    el('h1', { class: 'detail__title', text: data.nome(ex) }),
+    // Il nome originale resta a vista: serve per ritrovare l'esercizio su
+    // video e schede in inglese, che sono la maggior parte.
+    data.nomeOriginale(ex)
+      ? el('p', { class: 'detail__orig', text: data.nomeOriginale(ex) })
+      : null,
     el('div', { class: 'taglist' }, [
       el('span', { class: 'tag tag--accent', text: data.labelTarget(ex.t) }),
       el('span', { class: 'tag', text: data.labelBodyPart(ex.b) }),
@@ -264,35 +274,105 @@ export async function renderExercise(root, id) {
     );
   }
 
-  // Storico personale su questo esercizio, se esiste.
+  root.append(progressiEsercizio(id));
+
+  root.append(creditFooter());
+}
+
+/* --- Progressi personali su un esercizio ---------------------------------- */
+
+/**
+ * Grafico del carico nel tempo piu' record e storico.
+ *
+ * Il grafico segue la *serie migliore* di ogni allenamento, non il volume:
+ * il volume cresce anche solo facendo piu' serie, mentre la domanda vera
+ * ("sto alzando di piu'?") la risponde il carico.
+ */
+function progressiEsercizio(id) {
   const storico = store.exerciseHistory(id);
-  if (storico.length) {
-    const best = storico.reduce(
-      (b, s) => (s.best && s.best.weight > (b?.weight ?? -1) ? s.best : b), null,
-    );
-    root.append(
-      el('div', { class: 'section' }, [
-        el('div', { class: 'section__head' }, [
-          el('h2', { text: 'I tuoi progressi' }),
-          best ? el('span', { class: 'faint', text: `record ${best.weight} kg × ${best.reps}` }) : null,
-        ]),
-        el('div', { class: 'list' }, storico.slice(0, 8).map((s) =>
-          el('div', { class: 'row', style: 'cursor:default' }, [
-            el('div', { class: 'row__main' }, [
-              el('div', { class: 'row__title', text: fmtDateShort(s.date) }),
-              el('div', {
-                class: 'row__sub',
-                text: s.sets.map((x) => `${x.weight}×${x.reps}`).join('  ·  '),
-              }),
-            ]),
-            el('div', { class: 'row__side faint num', text: `${Math.round(s.volume)} kg` }),
+  if (!storico.length) return document.createDocumentFragment();
+
+  const rec = store.exerciseRecords(id);
+  const sezione = el('div', { class: 'section' });
+
+  sezione.append(
+    el('div', { class: 'section__head' }, [
+      el('h2', { text: 'I tuoi progressi' }),
+      el('span', { class: 'faint', text: plural(storico.length, 'allenamento', 'allenamenti') }),
+    ]),
+  );
+
+  if (rec.migliorSerie) {
+    const kpis = el('div', { class: 'kpis', style: 'margin-bottom:14px' }, [
+      el('div', { class: 'kpi' }, [
+        el('div', { class: 'kpi__val', text: modes.descriviSerie(rec.migliorSerie, rec.mode, fmtPeso) }),
+        el('div', { class: 'kpi__lbl', text: 'Serie migliore' }),
+      ]),
+    ]);
+    // Il massimale stimato ha senso solo dove si solleva un carico per
+    // ripetizioni: su un plank sarebbe un numero inventato.
+    if (rec.miglior1RM) {
+      kpis.append(
+        el('div', { class: 'kpi' }, [
+          el('div', { class: 'kpi__val' }, [
+            fmtPeso(rec.miglior1RM.valore),
+            el('small', { text: ' kg' }),
           ]),
-        )),
+          el('div', { class: 'kpi__lbl', text: 'Massimale stimato' }),
+        ]),
+      );
+    }
+    sezione.append(kpis);
+  }
+
+  // Cosa tracciare dipende da come si misura l'esercizio: i chili per la
+  // sala pesi, i secondi per un'isometria, le ripetizioni per il corpo libero.
+  const grandezza = {
+    reps: { chiave: 'reps', titolo: 'Ripetizioni della serie migliore' },
+    time: { chiave: 'seconds', titolo: 'Tenuta piu\u2019 lunga' },
+    time_weight: { chiave: 'seconds', titolo: 'Tenuta piu\u2019 lunga' },
+  }[rec.mode] || { chiave: 'weight', titolo: 'Carico della serie migliore' };
+
+  // Il grafico ha senso da due punti in su: con uno solo non c'e' andamento.
+  const punti = storico
+    .filter((s) => s.best && Number(s.best[grandezza.chiave]) > 0)
+    .slice()
+    .reverse();
+
+  if (punti.length >= 2) {
+    sezione.append(
+      el('div', { class: 'panel', style: 'margin-bottom:14px' }, [
+        el('p', { class: 'eyebrow', style: 'margin:0 0 10px', text: grandezza.titolo }),
+        graficoLinea(
+          punti.map((s) => ({
+            x: new Date(s.date),
+            y: Number(s.best[grandezza.chiave]),
+            etichetta: `${fmtDateShort(s.date)}: ${modes.descriviSerie(s.best, s.mode, fmtPeso)}`,
+          })),
+          { unita: '' },
+        ),
       ]),
     );
   }
 
-  root.append(creditFooter());
+  sezione.append(
+    el('div', { class: 'list' }, storico.slice(0, 8).map((s) =>
+      el('a', { class: 'row', href: `#/diario/${s.sessionId}` }, [
+        el('div', { class: 'row__main' }, [
+          el('div', { class: 'row__title', text: fmtDateShort(s.date) }),
+          el('div', {
+            class: 'row__sub',
+            text: s.sets.map((x) => `${fmtPeso(x.weight)}×${x.reps}`).join('  ·  '),
+          }),
+        ]),
+        el('div', { class: 'row__side faint num',
+          text: s.volume > 0 ? fmtVolume(s.volume) : (s.seconds > 0 ? `${s.seconds}s` : ''),
+        }),
+      ]),
+    )),
+  );
+
+  return sezione;
 }
 
 /* --- Aggiunta a una scheda ------------------------------------------------ */
@@ -304,29 +384,63 @@ export function aggiungiAScheda(ex) {
     const frag = document.createDocumentFragment();
     frag.append(
       el('h2', { class: 'modal__title', text: 'Aggiungi a una scheda' }),
-      el('p', { class: 'modal__sub', text: ex.n }),
+      el('p', { class: 'modal__sub', text: data.nome(ex) }),
     );
 
     const serie = el('input', { class: 'input', type: 'number', min: '1', max: '20', value: '3', inputmode: 'numeric' });
     const ripetizioni = el('input', { class: 'input', type: 'text', value: '8-12', placeholder: 'es. 8-12' });
+    const durata = el('input', { class: 'input', type: 'text', value: '30', inputmode: 'numeric' });
     const recupero = el('input', { class: 'input', type: 'number', min: '0', step: '15', value: String(store.getSettings().restDefault), inputmode: 'numeric' });
 
+    // Preseleziono la modalita' in base all'esercizio: un plank parte in
+    // secondi, le trazioni in ripetizioni. Resta comunque modificabile.
+    const selettore = el('select', { class: 'select' });
+    for (const m of Object.values(modes.MODI)) {
+      selettore.append(el('option', { value: m.id, text: m.nome }));
+    }
+    selettore.value = modes.modoSuggerito(ex);
+
+    const campoRip = el('label', { class: 'field' }, [el('span', { text: 'Ripetizioni' }), ripetizioni]);
+    const campoDur = el('label', { class: 'field' }, [el('span', { text: 'Secondi' }), durata]);
+    const aggiornaCampi = () => {
+      const m = modes.modo(selettore.value);
+      campoRip.hidden = !m.campi.includes('reps');
+      campoDur.hidden = !m.campi.includes('seconds');
+    };
+    selettore.addEventListener('change', aggiornaCampi);
+
     frag.append(
+      el('label', { class: 'field' }, [el('span', { text: 'Come si misura' }), selettore]),
       el('div', { class: 'filters' }, [
         el('label', { class: 'field' }, [el('span', { text: 'Serie' }), serie]),
-        el('label', { class: 'field' }, [el('span', { text: 'Ripetizioni' }), ripetizioni]),
+        campoRip,
+        campoDur,
         el('label', { class: 'field' }, [el('span', { text: 'Recupero (s)' }), recupero]),
       ]),
     );
+    aggiornaCampi();
 
     const voce = () => ({
       exId: ex.i,
-      name: ex.n,
+      name: data.nome(ex),
       mediaId: ex.m,
+      mode: selettore.value,
+      technique: null,
       sets: Math.max(1, Number(serie.value) || 3),
       reps: ripetizioni.value.trim() || '8-12',
+      time: Math.max(1, Number(durata.value) || 30),
       rest: Math.max(0, Number(recupero.value) || 0),
     });
+
+    // Ogni esercizio entra come blocco a se': si unisce in superserie o
+    // circuito dopo, dall'editor della scheda.
+    const nuovoBlocco = () => {
+      const item = voce();
+      return {
+        id: uid(), type: 'single', rounds: 3, restInside: 0,
+        restAfter: item.rest, items: [item],
+      };
+    };
 
     frag.append(el('p', { class: 'eyebrow', text: 'Scegli la scheda', style: 'margin:18px 0 8px' }));
 
@@ -334,15 +448,15 @@ export function aggiungiAScheda(ex) {
     for (const r of schede) {
       lista.append(
         el('button', { class: 'row', type: 'button', 'on:click': () => {
-          r.items = r.items || [];
-          r.items.push(voce());
+          r.blocks = r.blocks || [];
+          r.blocks.push(nuovoBlocco());
           store.saveRoutine(r);
           close();
           toast(`Aggiunto a "${r.name}"`, 'ok');
         } }, [
           el('div', { class: 'row__main' }, [
             el('div', { class: 'row__title', text: r.name }),
-            el('div', { class: 'row__sub', text: plural((r.items || []).length, 'esercizio', 'esercizi') }),
+            el('div', { class: 'row__sub', text: plural(store.itemsDi(r).length, 'esercizio', 'esercizi') }),
           ]),
           el('div', { class: 'row__chev' }, [icon('chev')]),
         ]),
@@ -357,7 +471,7 @@ export function aggiungiAScheda(ex) {
       el('div', { class: 'modal__actions' }, [
         el('button', { class: 'btn btn--ghost', text: 'Annulla', 'on:click': close }),
         el('button', { class: 'btn btn--primary', text: 'Nuova scheda', 'on:click': async () => {
-          const item = voce();
+          const blocco = nuovoBlocco();
           close();
           const nome = await promptModal({
             title: 'Nuova scheda',
@@ -366,7 +480,7 @@ export function aggiungiAScheda(ex) {
             confirmLabel: 'Crea',
           });
           if (!nome) return;
-          const id = store.saveRoutine({ name: nome, items: [item] });
+          const id = store.saveRoutine({ name: nome, blocks: [blocco] });
           toast('Scheda creata', 'ok');
           location.hash = `#/schede/${id}`;
         } }),

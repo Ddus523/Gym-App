@@ -23,7 +23,11 @@ export async function loadIndex() {
   // Precalcolo il testo su cui cerchiamo: farlo una volta sola su 1324 record
   // costa pochi ms e rende la ricerca istantanea a ogni tasto premuto.
   for (const e of index.exercises) {
+    // La ricerca copre entrambe le lingue: le schede e i video in giro sono
+    // quasi tutti in inglese, e perdere quell'aggancio sarebbe un passo
+    // indietro. "panca" e "bench" devono trovare le stesse cose.
     e._s = [
+      e.it || '',
       e.n,
       index.taxonomy.bodyPart[e.b] || e.b,
       index.taxonomy.equipment[e.e] || e.e,
@@ -68,6 +72,32 @@ export const getDetail = (id) => details?.[id] || null;
 export const taxonomy = () => index.taxonomy;
 export const attribution = () => index.attribution;
 
+/* --- Nomi ----------------------------------------------------------------- */
+
+/**
+ * Nome da mostrare: italiano quando c'e'.
+ *
+ * Una piccola parte del catalogo resta in inglese, e va bene: sono nomi
+ * propri della ginnastica (planche, maltese, skin the cat) che in italiano
+ * si chiamano allo stesso modo.
+ */
+export const nome = (ex) => (ex ? ex.it || ex.n : '');
+
+/** Nome originale inglese, mostrato come sottotitolo nel dettaglio. */
+export const nomeOriginale = (ex) => (ex && ex.it ? ex.n : '');
+
+/**
+ * Nome di un esercizio salvato in una scheda o in un allenamento.
+ *
+ * Le schede memorizzano il nome al momento dell'inserimento: senza questa
+ * rilettura, gli esercizi aggiunti prima della traduzione resterebbero in
+ * inglese per sempre.
+ */
+export const nomeDi = (exId, fallback = '') => {
+  const ex = byId.get(exId);
+  return ex ? nome(ex) : fallback;
+};
+
 /* --- Etichette ------------------------------------------------------------ */
 
 export const labelBodyPart = (k) => index.taxonomy.bodyPart[k] || k;
@@ -106,13 +136,16 @@ export function search({ query = '', bodyPart = '', equipment = '', target = '' 
       const hay = norm(e._s);
       return terms.every((t) => hay.includes(t));
     });
-    // Chi ha il termine all'inizio del nome e' quasi sempre cio' che si cerca.
+    // Chi ha il termine all'inizio del nome e' quasi sempre cio' che si
+    // cerca. Il confronto guarda entrambe le lingue: cercando "panca" deve
+    // salire "Panca piana", cercando "bench" lo stesso esercizio.
     const first = terms[0];
-    out = [...out].sort((a, b) => {
-      const ai = norm(a.n).startsWith(first) ? 0 : 1;
-      const bi = norm(b.n).startsWith(first) ? 0 : 1;
-      return ai - bi || a.n.localeCompare(b.n);
-    });
+    const rango = (e) => (
+      norm(nome(e)).startsWith(first) || norm(e.n).startsWith(first) ? 0 : 1
+    );
+    out = [...out].sort(
+      (a, b) => rango(a) - rango(b) || nome(a).localeCompare(nome(b), 'it'),
+    );
   }
 
   return out;
