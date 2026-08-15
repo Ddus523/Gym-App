@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Palestra — allenamenti e catalogo esercizi</title>
+<meta name="description" content="1324 esercizi con animazioni e istruzioni in italiano. Crea schede, registra gli allenamenti, segui i progressi. Tutto nel tuo browser.">
+<meta name="theme-color" content="#0c0e11">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Palestra">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="assets/css/app.css">
+</head>
+<body>
+
+<div id="boot" class="boot">
+  <div class="boot__mark" aria-hidden="true"></div>
+  <p class="boot__text">Caricamento…</p>
+</div>
+
+<header class="topbar" hidden>
+  <a class="brand" href="#/esercizi">
+    <span class="brand__mark" aria-hidden="true"></span>
+    <span class="brand__name">Palestra</span>
+  </a>
+  <div class="topbar__right">
+    <a class="topbar__resume" href="#/allena" hidden>
+      <span class="dot"></span> Allenamento in corso
+    </a>
+    <a class="topbar__cog" href="#/impostazioni" aria-label="Impostazioni">
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3"/>
+        <path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1v.2a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.8-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0-1.1-2.7H3a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 4.6 7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 2.7-1.1V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7h.2a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.4 1z"/>
+      </svg>
+    </a>
+  </div>
+</header>
+
+<main id="view" class="view" hidden></main>
+
+<nav class="tabbar" hidden>
+  <a href="#/esercizi"     data-tab="esercizi">    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h2m16 0h2M6 8v8m12-8v8M9 6.5v11h6v-11z"/></svg><span>Esercizi</span></a>
+  <a href="#/schede"       data-tab="schede">      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v15l-4-2.5L12 20l-4-2.5L4 20zM8 9h8M8 13h5"/></svg><span>Schede</span></a>
+  <a href="#/allena"       data-tab="allena" class="tabbar__cta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Allena</span></a>
+  <a href="#/diario"       data-tab="diario">      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM8 2v4m8-4v4M4 10h16M9 14h2m3 0h2"/></svg><span>Diario</span></a>
+  <a href="#/statistiche"  data-tab="statistiche"> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10m5 10V4m5 16v-7m5 7V8"/></svg><span>Statistiche</span></a>
+</nav>
+
+<div id="modal-root"></div>
+<div id="toast-root" class="toasts" role="status" aria-live="polite"></div>
+
+<script type="module" src="assets/js/app.js"></script>
+<noscript>
+  <p style="padding:2rem;color:#fff;font:16px system-ui">
+    Questo sito ha bisogno di JavaScript per funzionare.
+  </p>
+</noscript>
+</body>
+</html>

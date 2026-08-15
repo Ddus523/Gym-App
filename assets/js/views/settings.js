@@ -1,0 +1,339 @@
+/*
+ * Impostazioni, con al centro il backup dei dati.
+ *
+ * I dati vivono solo in questo browser: nessun account, nessun server. Di
+ * conseguenza "Esporta" non e' una funzione accessoria ma l'unico modo per
+ * non perdere tutto svuotando la cache o cambiando telefono. Per questo sta
+ * in cima e non in fondo.
+ */
+
+import {
+  el, icon, toast, modal, confirmModal, plural, fmtDate,
+} from '../ui.js';
+import * as store from '../store.js';
+import { creditFooter } from './catalog.js';
+
+export function renderSettings(root) {
+  const stato = store.getState();
+  const impostazioni = store.getSettings();
+
+  root.append(
+    el('div', { class: 'page-head' }, [
+      el('h1', { text: 'Impostazioni' }),
+      el('p', { text: 'Backup, preferenze e gestione dei dati' }),
+    ]),
+  );
+
+  /* --- Backup ------------------------------------------------------------- */
+
+  root.append(
+    el('div', { class: 'section' }, [
+      el('div', { class: 'section__head' }, [el('h2', { text: 'I tuoi dati' })]),
+      el('div', { class: 'panel' }, [
+        el('p', { class: 'muted', style: 'margin:0 0 4px;font-size:14px' }, [
+          'Hai ',
+          el('b', { text: plural(stato.routines.length, 'scheda', 'schede') }),
+          ' e ',
+          el('b', { text: plural(stato.sessions.length, 'allenamento', 'allenamenti') }),
+          ' salvati in questo browser.',
+        ]),
+        el('p', { class: 'faint', style: 'margin:0 0 16px;font-size:13px' }, [
+          'Niente viene inviato a un server. Se svuoti i dati di navigazione o ',
+          'cambi dispositivo, sparisce tutto: esporta ogni tanto un backup.',
+        ]),
+        el('div', { class: 'cluster' }, [
+          el('button', {
+            class: 'btn btn--primary',
+            'on:click': () => {
+              try {
+                store.scaricaBackup();
+                toast('Backup scaricato', 'ok');
+              } catch (err) {
+                toast(err.message, 'err');
+              }
+            },
+          }, [icon('down', 16), 'Esporta backup']),
+          el('button', {
+            class: 'btn',
+            'on:click': () => avviaImport(),
+          }, [icon('up', 16), 'Importa backup']),
+        ]),
+        // Su iPhone, con il sito aggiunto alla schermata Home, il download di
+        // un file puo' non partire: senza questa via di scampo il backup
+        // sarebbe irraggiungibile proprio nel modo d'uso principale.
+        el('details', { class: 'altro' }, [
+          el('summary', { text: 'Il download non parte? Usa testo' }),
+          el('div', { class: 'cluster', style: 'margin-top:12px' }, [
+            el('button', {
+              class: 'btn btn--sm',
+              'on:click': copiaBackup,
+            }, ['Copia backup negli appunti']),
+            el('button', {
+              class: 'btn btn--sm',
+              'on:click': () => avviaImport('testo'),
+            }, ['Incolla backup']),
+          ]),
+        ]),
+      ]),
+    ]),
+  );
+
+  /* --- Preferenze --------------------------------------------------------- */
+
+  const recupero = el('input', {
+    class: 'input', type: 'number', min: '0', max: '600', step: '15',
+    value: String(impostazioni.restDefault), inputmode: 'numeric',
+  });
+  recupero.addEventListener('change', () => {
+    const v = Math.max(0, Math.min(600, Number(recupero.value) || 0));
+    recupero.value = String(v);
+    store.setSettings({ restDefault: v });
+    toast('Preferenza salvata', 'ok');
+  });
+
+  root.append(
+    el('div', { class: 'section' }, [
+      el('div', { class: 'section__head' }, [el('h2', { text: 'Preferenze' })]),
+      el('div', { class: 'panel' }, [
+        el('label', { class: 'field', style: 'margin:0;max-width:220px' }, [
+          el('span', { text: 'Recupero predefinito (secondi)' }),
+          recupero,
+        ]),
+        el('p', { class: 'faint', style: 'margin:10px 0 0;font-size:13px' },
+          ['Usato quando aggiungi un esercizio senza specificare il recupero.']),
+      ]),
+    ]),
+  );
+
+  /* --- Spazio occupato ---------------------------------------------------- */
+
+  root.append(
+    el('div', { class: 'section' }, [
+      el('div', { class: 'section__head' }, [el('h2', { text: 'Spazio occupato' })]),
+      el('div', { class: 'panel' }, [
+        el('p', { class: 'muted', style: 'margin:0;font-size:14px' },
+          [`I tuoi dati pesano ${pesoDati()}. Il limite del browser è tipicamente 5 MB: ` +
+           `bastano per anni di allenamenti.`]),
+      ]),
+    ]),
+  );
+
+  /* --- Zona pericolosa ---------------------------------------------------- */
+
+  root.append(
+    el('div', { class: 'section' }, [
+      el('div', { class: 'section__head' }, [el('h2', { text: 'Cancella tutto' })]),
+      el('div', { class: 'panel' }, [
+        el('p', { class: 'faint', style: 'margin:0 0 14px;font-size:13px' },
+          ['Rimuove schede, allenamenti e preferenze da questo browser. Non è reversibile.']),
+        el('button', {
+          class: 'btn btn--danger',
+          'on:click': async () => {
+            const ok = await confirmModal({
+              title: 'Cancellare tutti i dati?',
+              message: 'Schede e allenamenti verranno eliminati definitivamente. Se non hai un backup, esportalo prima.',
+              confirmLabel: 'Cancella tutto',
+              danger: true,
+            });
+            if (!ok) return;
+            store.cancellaTutto();
+            toast('Dati cancellati');
+            location.hash = '#/esercizi';
+          },
+        }, [icon('trash', 16), 'Cancella tutti i dati']),
+      ]),
+    ]),
+  );
+
+  /* --- Info --------------------------------------------------------------- */
+
+  root.append(
+    el('div', { class: 'section' }, [
+      el('div', { class: 'section__head' }, [el('h2', { text: 'Informazioni' })]),
+      el('div', { class: 'panel' }, [
+        el('p', { class: 'muted', style: 'margin:0;font-size:14px;line-height:1.7' }, [
+          'Sito statico: funziona senza account e senza connessione una volta caricato. ',
+          'Aggiungilo alla schermata Home per usarlo come un\'app a tutto schermo.',
+        ]),
+      ]),
+    ]),
+    creditFooter(),
+  );
+}
+
+function pesoDati() {
+  try {
+    const byte = new Blob([JSON.stringify(store.esporta())]).size;
+    if (byte < 1024) return `${byte} byte`;
+    if (byte < 1024 * 1024) return `${(byte / 1024).toFixed(0)} KB`;
+    return `${(byte / 1024 / 1024).toFixed(1)} MB`;
+  } catch {
+    return 'poco';
+  }
+}
+
+/* --- Esportazione via appunti --------------------------------------------- */
+
+async function copiaBackup() {
+  const testo = JSON.stringify(store.esporta());
+  try {
+    await navigator.clipboard.writeText(testo);
+    toast('Backup copiato negli appunti', 'ok');
+    return;
+  } catch {
+    // clipboard bloccata (contesto non sicuro o permesso negato): mostro il
+    // testo cosi' l'utente puo' selezionarlo e copiarlo a mano.
+  }
+  modal((close) => {
+    const area = el('textarea', { class: 'textarea', rows: '8', readonly: true });
+    area.value = testo;
+    const frag = document.createDocumentFragment();
+    frag.append(
+      el('h2', { class: 'modal__title', text: 'Copia il backup' }),
+      el('p', { class: 'modal__sub', text: 'Selezione tutto e copia, poi incollalo in una nota o in un file.' }),
+      area,
+      el('div', { class: 'modal__actions' }, [
+        el('button', { class: 'btn btn--primary btn--block', text: 'Chiudi', 'on:click': close }),
+      ]),
+    );
+    setTimeout(() => { area.focus(); area.select(); }, 50);
+    return frag;
+  });
+}
+
+/* --- Importazione --------------------------------------------------------- */
+
+/** `sorgente` vale 'file' (predefinito) oppure 'testo'. */
+function avviaImport(sorgente = 'file') {
+  if (sorgente === 'testo') return importaDaTesto();
+  return scegliFileImport();
+}
+
+function importaDaTesto() {
+  modal((close) => {
+    const area = el('textarea', {
+      class: 'textarea', rows: '8',
+      placeholder: 'Incolla qui il contenuto del backup…',
+    });
+    const frag = document.createDocumentFragment();
+    frag.append(
+      el('h2', { class: 'modal__title', text: 'Incolla il backup' }),
+      el('p', { class: 'modal__sub', text: 'Incolla il testo copiato in precedenza.' }),
+      area,
+      el('div', { class: 'modal__actions' }, [
+        el('button', { class: 'btn btn--ghost', text: 'Annulla', 'on:click': close }),
+        el('button', {
+          class: 'btn btn--primary', text: 'Continua',
+          'on:click': () => {
+            let contenuto;
+            try {
+              contenuto = JSON.parse(area.value);
+            } catch {
+              toast('Il testo incollato non è un JSON valido', 'err');
+              return;
+            }
+            const d = contenuto.data || contenuto;
+            if (!Array.isArray(d.routines) || !Array.isArray(d.sessions)) {
+              toast('Non sembra un backup di questa app', 'err');
+              return;
+            }
+            close();
+            chiediModalita(contenuto, d);
+          },
+        }),
+      ]),
+    );
+    return frag;
+  });
+}
+
+function scegliFileImport() {
+  const input = el('input', { type: 'file', accept: 'application/json,.json', style: 'display:none' });
+  document.body.append(input);
+
+  input.addEventListener('change', async () => {
+    const file = input.files?.[0];
+    input.remove();
+    if (!file) return;
+
+    let contenuto;
+    try {
+      contenuto = JSON.parse(await file.text());
+    } catch {
+      toast('Il file non è un JSON valido', 'err');
+      return;
+    }
+
+    const d = contenuto.data || contenuto;
+    if (!Array.isArray(d.routines) || !Array.isArray(d.sessions)) {
+      toast('Non sembra un backup di questa app', 'err');
+      return;
+    }
+
+    chiediModalita(contenuto, d);
+  });
+
+  input.click();
+}
+
+/** Chiede se unire o sostituire, poi esegue. */
+function chiediModalita(contenuto, d) {
+  modal((close) => {
+      const frag = document.createDocumentFragment();
+      const esportatoIl = contenuto.exportedAt
+        ? `Esportato il ${fmtDate(contenuto.exportedAt)}.`
+        : '';
+
+      frag.append(
+        el('h2', { class: 'modal__title', text: 'Importare il backup?' }),
+        el('p', { class: 'modal__sub' }, [
+          `Il file contiene ${plural(d.routines.length, 'scheda', 'schede')} e ` +
+          `${plural(d.sessions.length, 'allenamento', 'allenamenti')}. ${esportatoIl}`,
+        ]),
+        el('div', { class: 'stack' }, [
+          el('button', {
+            class: 'btn btn--primary btn--block',
+            'on:click': () => esegui('merge', close),
+          }, ['Unisci ai dati esistenti']),
+          el('button', {
+            class: 'btn btn--danger btn--block',
+            'on:click': async () => {
+              const ok = await confirmModal({
+                title: 'Sostituire tutto?',
+                message: 'I dati attualmente in questo browser verranno rimpiazzati da quelli del file.',
+                confirmLabel: 'Sostituisci',
+                danger: true,
+              });
+              if (ok) esegui('replace', close);
+            },
+          }, ['Sostituisci tutto']),
+          el('button', { class: 'btn btn--ghost btn--block', text: 'Annulla', 'on:click': close }),
+        ]),
+        el('p', { class: 'faint', style: 'margin:14px 0 0;font-size:12.5px' }, [
+          '"Unisci" aggiunge solo ciò che non hai già, confrontando gli identificativi: ',
+          'importare due volte lo stesso file non crea doppioni.',
+        ]),
+      );
+      return frag;
+
+      function esegui(modo, chiudi) {
+        try {
+          const r = store.importa(contenuto, modo);
+          chiudi();
+          toast(
+            modo === 'replace'
+              ? 'Dati sostituiti'
+              : (r.routines + r.sessions === 0
+                ? 'Avevi già tutto: niente da aggiungere'
+                : `Importati: ${plural(r.routines, 'scheda', 'schede')}, ` +
+                  `${plural(r.sessions, 'allenamento', 'allenamenti')}`),
+            'ok',
+          );
+          location.hash = '#/impostazioni';
+          window.dispatchEvent(new HashChangeEvent('hashchange'));
+        } catch (err) {
+          toast(err.message || 'Importazione fallita', 'err');
+        }
+      }
+  });
+}

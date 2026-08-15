@@ -1,0 +1,150 @@
+/*
+ * Avvio e navigazione.
+ *
+ * Router a hash (#/…) invece che History API: su GitHub Pages non c'e' modo
+ * di configurare un fallback lato server, quindi con i path veri un refresh
+ * su /schede darebbe 404. Con l'hash il sito resta un file statico solo.
+ */
+
+import { el, toast } from './ui.js';
+import * as data from './data.js';
+import * as store from './store.js';
+import { renderCatalog, renderExercise } from './views/catalog.js';
+import { renderRoutines, renderRoutine } from './views/routines.js';
+import { renderSession, setRerender } from './views/session.js';
+import { renderHistory, renderSessionDetail } from './views/history.js';
+import { renderStats } from './views/stats.js';
+import { renderSettings } from './views/settings.js';
+
+const vista = document.getElementById('view');
+const boot = document.getElementById('boot');
+const tabbar = document.querySelector('.tabbar');
+const topbar = document.querySelector('.topbar');
+const resume = document.querySelector('.topbar__resume');
+
+let cleanup = null;   // funzione di smontaggio restituita dalla vista corrente
+
+/* --- Tabella delle rotte -------------------------------------------------- */
+
+const rotte = [
+  { re: /^\/esercizi$/,          tab: 'esercizi',    run: (r) => renderCatalog(r) },
+  { re: /^\/esercizi\/(.+)$/,    tab: 'esercizi',    run: (r, m) => renderExercise(r, m[1]) },
+  { re: /^\/schede$/,            tab: 'schede',      run: (r) => renderRoutines(r) },
+  { re: /^\/schede\/(.+)$/,      tab: 'schede',      run: (r, m) => renderRoutine(r, m[1]) },
+  { re: /^\/allena$/,            tab: 'allena',      run: (r) => renderSession(r) },
+  { re: /^\/diario$/,            tab: 'diario',      run: (r) => renderHistory(r) },
+  { re: /^\/diario\/(.+)$/,      tab: 'diario',      run: (r, m) => renderSessionDetail(r, m[1]) },
+  { re: /^\/statistiche$/,       tab: 'statistiche', run: (r) => renderStats(r) },
+  { re: /^\/impostazioni$/,      tab: '',            run: (r) => renderSettings(r) },
+];
+
+function percorsoCorrente() {
+  const h = location.hash.replace(/^#/, '');
+  return h.startsWith('/') ? h : '/esercizi';
+}
+
+async function naviga() {
+  cleanup?.();
+  cleanup = null;
+
+  const percorso = percorsoCorrente();
+  const rotta = rotte.find((x) => x.re.test(percorso));
+
+  vista.replaceChildren();
+
+  if (!rotta) {
+    vista.append(
+      el('div', { class: 'page-head' }, [
+        el('h1', { text: 'Pagina non trovata' }),
+        el('p', { text: percorso }),
+      ]),
+      el('a', { class: 'btn btn--primary', href: '#/esercizi', text: 'Torna agli esercizi' }),
+    );
+    evidenziaTab('');
+    return;
+  }
+
+  evidenziaTab(rotta.tab);
+
+  try {
+    const risultato = await rotta.run(vista, percorso.match(rotta.re));
+    if (typeof risultato === 'function') cleanup = risultato;
+  } catch (err) {
+    console.error(err);
+    vista.replaceChildren(
+      el('div', { class: 'page-head' }, [
+        el('h1', { text: 'Qualcosa è andato storto' }),
+        el('p', { text: err.message || 'Errore imprevisto.' }),
+      ]),
+      el('a', { class: 'btn btn--primary', href: '#/esercizi', text: 'Torna agli esercizi' }),
+    );
+  }
+
+  aggiornaBadgeSessione();
+
+  // Un cambio di rotta riporta in cima. Unica eccezione: la griglia del
+  // catalogo, che ripristina da sola la posizione da cui eri partito.
+  if (percorso !== '/esercizi') window.scrollTo(0, 0);
+}
+
+function evidenziaTab(nome) {
+  for (const a of tabbar.querySelectorAll('a')) {
+    a.classList.toggle('is-active', a.dataset.tab === nome);
+  }
+}
+
+function aggiornaBadgeSessione() {
+  const attiva = store.getActive();
+  const suPaginaAllena = percorsoCorrente() === '/allena';
+  resume.hidden = !attiva || suPaginaAllena;
+}
+
+/* --- Avvio ---------------------------------------------------------------- */
+
+async function avvia() {
+  try {
+    await data.loadIndex();
+  } catch (err) {
+    boot.replaceChildren(
+      el('p', { class: 'boot__text', style: 'max-width:34ch;text-align:center;line-height:1.6' }, [
+        'Non riesco a caricare il catalogo esercizi. ',
+        'Se hai aperto il file con un doppio clic, serve un server locale: ',
+        el('code', { text: 'python3 -m http.server' }),
+      ]),
+    );
+    console.error(err);
+    return;
+  }
+
+  setRerender(naviga);
+
+  if (!location.hash) location.hash = '#/esercizi';
+
+  window.addEventListener('hashchange', naviga);
+  store.subscribe(aggiornaBadgeSessione);
+
+  await naviga();
+
+  boot.classList.add('is-gone');
+  setTimeout(() => boot.remove(), 350);
+  topbar.hidden = false;
+  vista.hidden = false;
+  tabbar.hidden = false;
+
+  data.prefetchDetails();
+
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+}
+
+// Se l'utente chiude la pagina con un allenamento aperto, avvisalo: i dati
+// sono gia' salvati, ma senza avviso sembra di aver perso tutto.
+window.addEventListener('beforeunload', (e) => {
+  if (store.getActive()) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
+
+avvia();
