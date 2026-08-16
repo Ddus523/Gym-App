@@ -149,6 +149,23 @@ python3 tools/translate_names.py
 Il glossario è in `tools/glossario.py`; lo script stampa la copertura e le
 parole non riconosciute, così si può ampliare a colpo sicuro.
 
+**Aggiornamenti.** Quando esce una versione nuova il service worker la
+installa ma non prende il controllo da solo: compare un banner in alto con
+l'invito a esportare un backup e il pulsante «Aggiorna ora». Subentrare di
+nascosto cambierebbe i file sotto i piedi a chi sta registrando una serie.
+
+Se il sito resta bloccato su una versione vecchia, «Problemi con
+l'aggiornamento?» (anche in Impostazioni → Informazioni) apre una pulizia
+forzata che svuota cache e service worker **senza toccare i dati salvati**,
+più le istruzioni per svuotare la cache a mano dal browser.
+
+Alla pubblicazione va alzata la versione della cache, altrimenti il browser
+non si accorge di niente e il banner non compare mai:
+
+```bash
+python3 tools/bump_version.py
+```
+
 **Funzionamento offline.** C'è un service worker che tiene in cache
 l'applicazione e i media già visti. Le GIF non vengono precaricate: sono 129 MB
 e scaricarle tutte all'avvio sarebbe inaccettabile.

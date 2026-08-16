@@ -12,6 +12,7 @@ import {
 } from '../ui.js';
 import * as store from '../store.js';
 import * as audio from '../audio.js';
+import { apriAiutoAggiornamento } from '../update.js';
 import { creditFooter } from './catalog.js';
 
 export function renderSettings(root) {
@@ -187,10 +188,15 @@ export function renderSettings(root) {
     el('div', { class: 'section' }, [
       el('div', { class: 'section__head' }, [el('h2', { text: 'Informazioni' })]),
       el('div', { class: 'panel' }, [
-        el('p', { class: 'muted', style: 'margin:0;font-size:14px;line-height:1.7' }, [
+        el('p', { class: 'muted', style: 'margin:0 0 14px;font-size:14px;line-height:1.7' }, [
           'Sito statico: funziona senza account e senza connessione una volta caricato. ',
           'Aggiungilo alla schermata Home per usarlo come un\'app a tutto schermo.',
         ]),
+        // Se il sito resta bloccato su una versione vecchia, il banner non
+        // basta: serve un modo per arrivare alla pulizia forzata a mano.
+        el('button', {
+          class: 'btn btn--sm', 'on:click': apriAiutoAggiornamento,
+        }, ['Il sito non si aggiorna?']),
       ]),
     ]),
     creditFooter(),

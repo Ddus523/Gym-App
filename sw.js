@@ -13,7 +13,10 @@
  *       pesano 128 MB in totale e precaricarle sarebbe inaccettabile.
  */
 
-const VERSIONE = 'v1';
+// IMPORTANTE: alzare questa versione a ogni pubblicazione che tocca i file,
+// altrimenti il browser non si accorge che c'e' qualcosa di nuovo e il
+// banner non compare mai. Si puo' fare con: python3 tools/bump_version.py
+const VERSIONE = 'v2';
 const GUSCIO = `palestra-guscio-${VERSIONE}`;
 const MEDIA = `palestra-media-${VERSIONE}`;
 
@@ -32,6 +35,12 @@ const DA_PRECARICARE = [
   './assets/js/views/history.js',
   './assets/js/views/stats.js',
   './assets/js/views/settings.js',
+  './assets/js/modes.js',
+  './assets/js/techniques.js',
+  './assets/js/progression.js',
+  './assets/js/audio.js',
+  './assets/js/chart.js',
+  './assets/js/update.js',
   './data/index.json',
   './icons/icon-180.png',
   './icons/icon-192.png',
@@ -42,9 +51,17 @@ self.addEventListener('install', (e) => {
     caches.open(GUSCIO)
       // addAll fallisce in blocco se un singolo file manca: qui li aggiungo
       // uno a uno cosi' un errore isolato non impedisce l'installazione.
-      .then((c) => Promise.allSettled(DA_PRECARICARE.map((u) => c.add(u))))
-      .then(() => self.skipWaiting()),
+      .then((c) => Promise.allSettled(DA_PRECARICARE.map((u) => c.add(u)))),
   );
+  // Niente skipWaiting() qui: la versione nuova resta in attesa finche'
+  // l'utente non tocca "Aggiorna ora" nel banner. Prendere il controllo di
+  // nascosto mentre sta registrando una serie gli cambierebbe i file sotto
+  // i piedi, e non avrebbe modo di esportare un backup prima.
+});
+
+// Il banner chiede alla versione in attesa di subentrare.
+self.addEventListener('message', (e) => {
+  if (e.data === 'skipWaiting') self.skipWaiting();
 });
 
 self.addEventListener('activate', (e) => {
