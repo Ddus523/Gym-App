@@ -118,9 +118,11 @@ export function renderSettings(root) {
           el('span', {}, [
             el('b', { text: 'Suono del timer' }),
             el('small', { class: 'faint', style: 'display:block;font-size:12.5px;margin-top:2px' },
-              ['Tre bip negli ultimi secondi, poi il segnale di fine recupero.']),
+              ['Un bip al secondo verso la fine, poi il segnale di fine recupero.']),
           ]),
         ]),
+
+        cursoreConteggio(),
 
         !audio.disponibile()
           ? el('p', { class: 'faint', style: 'margin:12px 0 0;font-size:12.5px' },
@@ -128,7 +130,7 @@ export function renderSettings(root) {
           : el('div', { class: 'cluster', style: 'margin-top:12px' }, [
             el('button', {
               class: 'btn btn--sm', text: 'Ascolta l\'anteprima',
-              'on:click': () => audio.provaSuono(),
+              'on:click': () => audio.provaSuono(store.getSettings().countdown ?? 10),
             }),
           ]),
 
@@ -193,6 +195,43 @@ export function renderSettings(root) {
     ]),
     creditFooter(),
   );
+}
+
+/**
+ * Cursore per la durata del conto alla rovescia.
+ *
+ * A 0 suona solo la fine del recupero. Sopra, parte un bip al secondo negli
+ * ultimi N secondi: serve per alzarsi e mettersi in posizione prima che
+ * scada, senza dover guardare lo schermo.
+ */
+function cursoreConteggio() {
+  const valore = store.getSettings().countdown ?? 10;
+
+  const etichetta = el('span', { class: 'slider__val num' });
+  const mostra = (v) => {
+    etichetta.textContent = Number(v) === 0 ? 'solo fine' : `${v} s`;
+  };
+
+  const cursore = el('input', {
+    type: 'range', class: 'slider', min: '0', max: '30', step: '1',
+    value: String(valore), 'aria-label': 'Secondi di conto alla rovescia',
+  });
+
+  mostra(valore);
+  cursore.addEventListener('input', () => mostra(cursore.value));
+  cursore.addEventListener('change', () => {
+    const v = Math.max(0, Math.min(30, Number(cursore.value) || 0));
+    store.setSettings({ countdown: v });
+    if (v > 0 && store.getSettings().sound !== false) audio.provaSuono(v);
+  });
+
+  return el('div', { class: 'slider-row', style: 'margin-top:16px' }, [
+    el('div', { class: 'between' }, [
+      el('span', { class: 'slider__lbl', text: 'Bip da quanti secondi prima' }),
+      etichetta,
+    ]),
+    cursore,
+  ]);
 }
 
 function pesoDati() {

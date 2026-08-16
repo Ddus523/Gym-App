@@ -9,8 +9,9 @@
 
 import {
   el, icon, toast, modal, promptModal, confirmModal, emptyState, backLink,
-  plural, numField, parseNum, uid,
+  plural, numField, parseNum, uid, fmtDate, fmtRelativeDay,
 } from '../ui.js';
+import * as prg from '../progression.js';
 import * as modes from '../modes.js';
 import * as tec from '../techniques.js';
 import * as data from '../data.js';
@@ -28,8 +29,12 @@ export function renderRoutines(root) {
         el('h1', { text: 'Schede' }),
         el('p', { text: 'Gli allenamenti che hai preparato' }),
       ]),
-      el('button', { class: 'btn btn--primary btn--sm', 'on:click': nuovaScheda },
-        [icon('plus', 16), 'Nuova']),
+      el('div', { class: 'cluster', style: 'flex-wrap:nowrap;gap:6px' }, [
+        el('button', { class: 'btn btn--ghost btn--sm', 'on:click': nuovoGruppo },
+          [icon('book', 15), 'Gruppo']),
+        el('button', { class: 'btn btn--primary btn--sm', 'on:click': nuovaScheda },
+          [icon('plus', 16), 'Nuova']),
+      ]),
     ]),
   );
 
@@ -49,7 +54,22 @@ export function renderRoutines(root) {
     return;
   }
 
-  root.append(el('div', { class: 'list' }, schede.map(rigaScheda)));
+  // Prima i gruppi (i mesocicli), poi le schede sciolte.
+  for (const g of store.getGroups()) {
+    root.append(cardGruppoSchede(g));
+  }
+
+  const sciolte = store.getUngroupedRoutines();
+  if (sciolte.length) {
+    root.append(
+      el('div', { class: 'section' }, [
+        store.getGroups().length
+          ? el('div', { class: 'section__head' }, [el('h2', { text: 'Senza gruppo' })])
+          : null,
+        el('div', { class: 'list' }, sciolte.map(rigaScheda)),
+      ]),
+    );
+  }
 
   // Le schede archiviate restano raggiungibili ma non ingombrano: servono a
   // rileggere un mesociclo passato o a rimetterlo in rotazione.
@@ -64,6 +84,64 @@ export function renderRoutines(root) {
   }
 
   root.append(creditFooter());
+}
+
+/* --- Gruppo di schede (mesociclo) ------------------------------------------ */
+
+/**
+ * Scheda riassuntiva di un gruppo: a che settimana sei, quale allenamento
+ * tocca, e da quanto non fai ciascuno. E' la risposta alla domanda pratica
+ * "cosa ho gia' fatto questa settimana e cosa mi manca".
+ */
+function cardGruppoSchede(g) {
+  const stato = store.statoGruppo(g.id);
+  const prog = prg.normalizza(g.progression);
+
+  const lista = el('div', { class: 'gruppo__items' });
+  for (const { routine, ultimo } of stato.schede) {
+    const tocca = stato.prossima && routine.id === stato.prossima.id;
+    lista.append(
+      el('a', { class: `row ${tocca ? 'row--prossima' : ''}`, href: `#/schede/${routine.id}` }, [
+        el('div', { class: 'row__main' }, [
+          el('div', { class: 'row__title' }, [
+            routine.name,
+            tocca ? el('span', { class: 'badge-tocca', text: 'tocca a questa' }) : null,
+          ]),
+          el('div', {
+            class: 'row__sub',
+            text: ultimo ? `ultima volta ${fmtRelativeDay(ultimo)}` : 'mai svolta',
+          }),
+        ]),
+        el('div', { class: 'row__chev' }, [icon('chev')]),
+      ]),
+    );
+  }
+
+  if (!stato.schede.length) {
+    lista.append(el('p', { class: 'faint', style: 'padding:4px 6px;font-size:13px' },
+      ['Nessuna scheda in questo gruppo. Aprine una e assegnala qui.']));
+  }
+
+  return el('div', { class: `gruppo ${stato.scarico ? 'gruppo--scarico' : ''}` }, [
+    el('div', { class: 'gruppo__head' }, [
+      el('div', { style: 'min-width:0' }, [
+        el('span', { class: 'gruppo__tipo', text: g.name }),
+        el('span', {
+          class: 'gruppo__meta',
+          text: [
+            `settimana ${stato.settimana + 1}`,
+            stato.scarico ? 'SCARICO' : null,
+            prg.descriviProgressione(prog),
+          ].filter(Boolean).join(' · '),
+        }),
+      ]),
+      el('button', {
+        class: 'btn btn--ghost btn--sm', 'aria-label': 'Impostazioni gruppo',
+        'on:click': () => modificaGruppoSchede(g.id),
+      }, [icon('cog', 15)]),
+    ]),
+    lista,
+  ]);
 }
 
 function rigaScheda(r) {
@@ -102,6 +180,203 @@ async function nuovaScheda() {
   if (!nome) return;
   const id = store.saveRoutine({ name: nome, blocks: [] });
   location.hash = `#/schede/${id}`;
+}
+
+/* --- Impostazioni di un gruppo --------------------------------------------- */
+
+/** Cursore con etichetta, usato per i tagli dello scarico. */
+function cursore({ etichetta, valore, min, max, step = 1, suffisso = '%', aiuto }) {
+  const val = el('span', { class: 'slider__val num' });
+  const mostra = (v) => {
+    val.textContent = Number(v) === 0 ? 'nessun taglio' : `−${v}${suffisso}`;
+  };
+  const input = el('input', {
+    type: 'range', class: 'slider',
+    min: String(min), max: String(max), step: String(step),
+    value: String(valore), 'aria-label': etichetta,
+  });
+  mostra(valore);
+  input.addEventListener('input', () => mostra(input.value));
+  return {
+    node: el('div', { class: 'slider-row' }, [
+      el('div', { class: 'between' }, [
+        el('span', { class: 'slider__lbl', text: etichetta }), val,
+      ]),
+      input,
+      aiuto ? el('p', { class: 'faint', style: 'margin:4px 0 0;font-size:12px' }, [aiuto]) : null,
+    ]),
+    leggi: () => Number(input.value) || 0,
+  };
+}
+
+function modificaGruppoSchede(id) {
+  const g = store.getGroup(id);
+  if (!g) return;
+  const p = prg.normalizza(g.progression);
+
+  modal((close) => {
+    const nome = el('input', { class: 'input', type: 'text', value: g.name });
+
+    const modello = el('select', { class: 'select' });
+    for (const m of Object.values(prg.MODELLI)) {
+      modello.append(el('option', { value: m.id, text: m.nome }));
+    }
+    modello.value = p.model;
+    const spiegaModello = el('p', { class: 'faint', style: 'margin:-6px 0 12px;font-size:12.5px' });
+
+    const ogni = numField({ class: 'input', value: String(p.everyWeeks) }, { decimali: false });
+    const perc = numField({ class: 'input', value: String(p.percent) });
+    const campiPerc = el('div', { class: 'filters' }, [
+      el('label', { class: 'field' }, [el('span', { text: 'Ogni quante settimane' }), ogni]),
+      el('label', { class: 'field' }, [el('span', { text: 'Aumento %' }), perc]),
+    ]);
+
+    const aggiornaModello = () => {
+      spiegaModello.textContent = prg.MODELLI[modello.value]?.descrizione || '';
+      campiPerc.hidden = modello.value !== 'percent';
+    };
+    modello.addEventListener('change', aggiornaModello);
+
+    const ogniScarico = numField({ class: 'input', value: String(p.deloadEveryWeeks) }, { decimali: false });
+    const tagliVolume = cursore({
+      etichetta: 'Taglio delle serie', valore: p.deloadVolumePct, min: 0, max: 80, step: 10,
+      aiuto: 'La letteratura indica un taglio del 40-60% del volume tenendo il carico.',
+    });
+    const tagliCarico = cursore({
+      etichetta: 'Taglio del carico', valore: p.deloadLoadPct, min: 0, max: 50, step: 5,
+    });
+
+    const frag = document.createDocumentFragment();
+    frag.append(
+      el('h2', { class: 'modal__title', text: 'Impostazioni del gruppo' }),
+      el('label', { class: 'field' }, [el('span', { text: 'Nome' }), nome]),
+
+      el('p', { class: 'eyebrow', style: 'margin:18px 0 8px', text: 'Progressione' }),
+      el('label', { class: 'field' }, [modello]),
+      spiegaModello,
+      campiPerc,
+
+      el('p', { class: 'eyebrow', style: 'margin:18px 0 8px', text: 'Settimana di scarico' }),
+      el('label', { class: 'field' }, [
+        el('span', { text: 'Ogni quante settimane (0 = mai)' }), ogniScarico,
+      ]),
+      tagliVolume.node,
+      tagliCarico.node,
+
+      el('p', { class: 'faint', style: 'margin:16px 0 0;font-size:12.5px' }, [
+        `Il ciclo è partito il ${fmtDate(p.startedAt || g.createdAt)}. `,
+        'Sei alla settimana ',
+        el('b', { text: String(prg.settimanaCorrente(p) + 1) }),
+        '.',
+      ]),
+
+      el('div', { class: 'modal__actions' }, [
+        el('button', {
+          class: 'btn btn--ghost', text: 'Riavvia ciclo',
+          'on:click': async () => {
+            const ok = await confirmModal({
+              title: 'Far ripartire il ciclo?',
+              message: 'Le settimane ricominciano da oggi: progressione e scarichi si riazzerano. Gli allenamenti registrati restano.',
+              confirmLabel: 'Riavvia',
+            });
+            if (!ok) return;
+            store.riavviaCiclo(id);
+            close();
+            toast('Ciclo riavviato', 'ok');
+            location.hash = '#/schede';
+            window.dispatchEvent(new HashChangeEvent('hashchange'));
+          },
+        }),
+        el('button', {
+          class: 'btn btn--primary', text: 'Salva',
+          'on:click': () => {
+            store.saveGroup({
+              id,
+              name: nome.value.trim() || g.name,
+              progression: {
+                ...p,
+                model: modello.value,
+                everyWeeks: Math.max(1, parseNum(ogni.value) || 1),
+                percent: Math.max(0, Math.min(10, parseNum(perc.value) || 0)),
+                deloadEveryWeeks: Math.max(0, parseNum(ogniScarico.value) || 0),
+                deloadVolumePct: tagliVolume.leggi(),
+                deloadLoadPct: tagliCarico.leggi(),
+              },
+            });
+            close();
+            toast('Gruppo aggiornato', 'ok');
+            location.hash = '#/schede';
+            window.dispatchEvent(new HashChangeEvent('hashchange'));
+          },
+        }),
+      ]),
+
+      el('button', {
+        class: 'gruppo__sciogli', type: 'button', style: 'margin-top:14px',
+        'on:click': async () => {
+          const ok = await confirmModal({
+            title: 'Eliminare il gruppo?',
+            message: 'Le schede che contiene non vengono cancellate: restano fra quelle senza gruppo.',
+            confirmLabel: 'Elimina gruppo', danger: true,
+          });
+          if (!ok) return;
+          store.deleteGroup(id);
+          close();
+          toast('Gruppo eliminato');
+          location.hash = '#/schede';
+          window.dispatchEvent(new HashChangeEvent('hashchange'));
+        },
+      }, ['Elimina il gruppo']),
+    );
+
+    aggiornaModello();
+    return frag;
+  });
+}
+
+/** Riquadro nell'editor della scheda per assegnarla a un gruppo. */
+function selettoreGruppo(scheda, dopo) {
+  const gruppi = store.getGroups();
+  if (!gruppi.length) {
+    return el('div', { class: 'panel mt' }, [
+      el('p', { class: 'faint', style: 'margin:0;font-size:13px' }, [
+        'Questa scheda non è in nessun gruppo. I gruppi raccolgono gli ',
+        'allenamenti di un periodo e gestiscono progressione e scarichi.',
+      ]),
+      el('button', {
+        class: 'btn btn--sm', style: 'margin-top:10px', 'on:click': nuovoGruppo,
+      }, [icon('plus', 15), 'Crea un gruppo']),
+    ]);
+  }
+
+  const sel = el('select', { class: 'select' });
+  sel.append(el('option', { value: '', text: 'Nessun gruppo' }));
+  for (const g of gruppi) sel.append(el('option', { value: g.id, text: g.name }));
+  sel.value = scheda.groupId || '';
+  sel.addEventListener('change', () => {
+    store.saveRoutine({ ...scheda, groupId: sel.value || null });
+    toast(sel.value ? 'Scheda spostata nel gruppo' : 'Scheda tolta dal gruppo', 'ok');
+    dopo();
+  });
+
+  return el('div', { class: 'panel mt' }, [
+    el('label', { class: 'field', style: 'margin:0' }, [
+      el('span', { text: 'Gruppo' }), sel,
+    ]),
+  ]);
+}
+
+export async function nuovoGruppo() {
+  const nome = await promptModal({
+    title: 'Nuovo gruppo',
+    message: 'Un gruppo raccoglie gli allenamenti di un periodo, per esempio «Forza periodo 1».',
+    label: 'Nome', placeholder: 'es. Forza periodo 1', confirmLabel: 'Crea',
+  });
+  if (!nome) return;
+  store.saveGroup({ name: nome });
+  toast('Gruppo creato', 'ok');
+  location.hash = '#/schede';
+  window.dispatchEvent(new HashChangeEvent('hashchange'));
 }
 
 /* --- Editor --------------------------------------------------------------- */
@@ -149,6 +424,8 @@ export function renderRoutine(root, id) {
       }, [icon('play', 18), 'Inizia questo allenamento']),
     );
   }
+
+  root.append(selettoreGruppo(scheda, ridisegna));
 
   const lista = el('div', { class: 'list mt' });
 
@@ -521,6 +798,42 @@ function modificaVoce(scheda, bi, ii, dopo) {
     };
     selModo.addEventListener('change', aggiornaModo);
 
+    /* --- Progressione, eventualmente diversa da quella del gruppo --- */
+
+    const gruppoScheda = scheda.groupId ? store.getGroup(scheda.groupId) : null;
+    const progGruppo = prg.normalizza(gruppoScheda?.progression);
+
+    const selProg = el('select', { class: 'select' });
+    selProg.append(el('option', {
+      value: '',
+      text: gruppoScheda
+        ? `Come il gruppo (${prg.MODELLI[progGruppo.model]?.nome || '—'})`
+        : 'Nessuna',
+    }));
+    for (const m of Object.values(prg.MODELLI)) {
+      selProg.append(el('option', { value: m.id, text: m.nome }));
+    }
+    selProg.value = item.progression?.model || '';
+
+    const progOgni = numField({ class: 'input', value: String(item.progression?.everyWeeks ?? progGruppo.everyWeeks) }, { decimali: false });
+    const progPerc = numField({ class: 'input', value: String(item.progression?.percent ?? progGruppo.percent) });
+    const campiProg = el('div', { class: 'filters' }, [
+      el('label', { class: 'field' }, [el('span', { text: 'Ogni quante settimane' }), progOgni]),
+      el('label', { class: 'field' }, [el('span', { text: 'Aumento %' }), progPerc]),
+    ]);
+    const spiegaProg = el('p', { class: 'faint', style: 'margin:-6px 0 12px;font-size:12.5px' });
+
+    const aggiornaProg = () => {
+      const scelto = selProg.value;
+      campiProg.hidden = scelto !== 'percent';
+      const ex = data.getExercise(item.exId);
+      const passo = prg.incrementoPer(ex?.e);
+      spiegaProg.textContent = scelto
+        ? `${prg.MODELLI[scelto]?.descrizione || ''} Incremento minimo per questo attrezzo: ${passo} kg.`
+        : 'Segue le impostazioni del gruppo.';
+    };
+    selProg.addEventListener('change', aggiornaProg);
+
     /* --- Tecnica di intensita' --- */
 
     const selTec = el('select', { class: 'select' });
@@ -571,6 +884,11 @@ function modificaVoce(scheda, bi, ii, dopo) {
       spiegaModo,
       el('div', { class: 'filters' }, [campoSerie, campoRip, campoDur, campoRec]),
 
+      el('p', { class: 'eyebrow', style: 'margin:18px 0 8px', text: 'Progressione' }),
+      el('label', { class: 'field' }, [selProg]),
+      spiegaProg,
+      campiProg,
+
       el('p', { class: 'eyebrow', style: 'margin:18px 0 8px', text: 'Tecnica di intensità' }),
       el('label', { class: 'field' }, [selTec]),
       spiegaTec,
@@ -602,6 +920,13 @@ function modificaVoce(scheda, bi, ii, dopo) {
             item.reps = ripetizioni.value.trim() || '8-12';
             item.time = Math.max(1, parseNum(durata.value) || 45);
             item.technique = valoriTec;
+            item.progression = selProg.value
+              ? {
+                model: selProg.value,
+                everyWeeks: Math.max(1, parseNum(progOgni.value) || 1),
+                percent: Math.max(0, Math.min(10, parseNum(progPerc.value) || 0)),
+              }
+              : null;
             store.saveRoutine(scheda);
             close();
             dopo();
@@ -611,6 +936,7 @@ function modificaVoce(scheda, bi, ii, dopo) {
     );
 
     aggiornaModo();
+    aggiornaProg();
     disegnaParametri();
     return frag;
   });

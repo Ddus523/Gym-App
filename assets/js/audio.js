@@ -94,11 +94,21 @@ export function bipFine() {
   tono({ freq: 1320, durata: 0.34, quando: 0.13, volume: 0.3 });
 }
 
-/** Usato dall'anteprima nelle impostazioni. */
-export function provaSuono() {
-  bipConto();
-  tono({ freq: 880, durata: 0.08, quando: 0.5, volume: 0.22 });
-  tono({ freq: 880, durata: 0.08, quando: 1.0, volume: 0.22 });
-  tono({ freq: 880, durata: 0.1, quando: 1.5, volume: 0.26 });
-  tono({ freq: 1320, durata: 0.34, quando: 1.63, volume: 0.3 });
+/**
+ * Anteprima nelle impostazioni.
+ *
+ * Riproduce la coda del recupero come suonera' davvero, ma compressa: con un
+ * conto alla rovescia da 30 secondi nessuno resterebbe ad ascoltare mezzo
+ * minuto di bip, quindi oltre i cinque ne fa sentire solo gli ultimi.
+ */
+export function provaSuono(secondi = 3) {
+  const quanti = Math.min(Math.max(0, Number(secondi) || 0), 5);
+  const passo = 0.45;
+
+  for (let i = 0; i < quanti; i++) {
+    tono({ freq: 880, durata: 0.08, quando: i * passo, volume: 0.22 });
+  }
+  const fine = quanti * passo;
+  tono({ freq: 880, durata: 0.1, quando: fine, volume: 0.26 });
+  tono({ freq: 1320, durata: 0.34, quando: fine + 0.13, volume: 0.3 });
 }

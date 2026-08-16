@@ -17,7 +17,7 @@
 
 import {
   el, icon, toast, modal, confirmModal, emptyState, plural,
-  fmtVolume, fmtDuration, fmtClock, debounce, numField, parseNum,
+  fmtVolume, fmtDuration, fmtClock, debounce, numField, parseNum, fmtPeso,
 } from '../ui.js';
 import * as data from '../data.js';
 import * as store from '../store.js';
@@ -26,6 +26,7 @@ import { avviaDaScheda } from './routines.js';
 import * as audio from '../audio.js';
 import * as modes from '../modes.js';
 import * as tec from '../techniques.js';
+import * as prg from '../progression.js';
 
 let restTimer = null;
 
@@ -125,6 +126,17 @@ function renderInCorso(root, sessione) {
     ]),
   );
 
+  // Nello scarico va detto forte e chiaro: altrimenti sembra che l'app
+  // abbia perso delle serie.
+  if (sessione.scarico) {
+    root.append(
+      el('div', { class: 'avviso avviso--scarico' }, [
+        el('b', { text: 'Settimana di scarico' }),
+        el('span', { text: 'Serie ridotte e carichi alleggeriti: è voluto, serve a smaltire la fatica accumulata.' }),
+      ]),
+    );
+  }
+
   const contenitore = el('div');
   root.append(contenitore);
 
@@ -220,6 +232,29 @@ const numerizza = (s) => ({
   extra: (s.extra || []).map((x) => ({ weight: parseNum(x.weight), reps: parseNum(x.reps) })),
 });
 
+/* --- Suggerimento dal lavoro precedente ------------------------------------ */
+
+/**
+ * Cosa proporre per questo esercizio, in base a com'e' andata l'ultima volta
+ * e alla progressione impostata. Ritorna null se non c'e' uno storico:
+ * al primo allenamento non c'e' niente da suggerire.
+ */
+function calcolaSuggerimento(sessione, entry) {
+  const precedente = store.ultimaEsecuzione(entry.exId, sessione.routineId);
+  if (!precedente) return null;
+
+  const ex = data.getExercise(entry.exId);
+  const prog = store.progressioneDi(entry, sessione.groupId);
+
+  return prg.suggerisci({
+    precedente,
+    prog,
+    equipment: ex?.e,
+    mode: entry.mode,
+    repRange: store.rangeRipetizioni(entry.targetReps),
+  });
+}
+
 /* --- Riga di una serie ----------------------------------------------------- */
 
 /**
@@ -227,16 +262,20 @@ const numerizza = (s) => ({
  * tecnica. Usata sia dai blocchi singoli sia da quelli a giri, cosi' il
  * comportamento (eredita dalla precedente, avvia il recupero) resta uno solo.
  */
-function rigaSerie({ entry, serie, indice, etichetta, salva, aggiornaTesta, alCompletamento }) {
+function rigaSerie({ entry, serie, indice, etichetta, salva, aggiornaTesta, alCompletamento, suggerito }) {
   const campi = modes.modo(entry.mode).campi;
   const riga = el('div', { class: `setrow ${serie.done ? 'is-done' : ''}` });
   const inputs = {};
 
   for (const campo of campi) {
+    // Il suggerimento (la volta scorsa, eventualmente con la progressione
+    // applicata) compare come testo grigio: confermando la serie viene
+    // preso, digitando lo si sostituisce.
+    const sug = suggerito?.[campo];
     const conf = {
-      weight: { ph: '0', dec: true, lbl: 'Peso' },
-      reps: { ph: entry.targetReps || '0', dec: false, lbl: 'Ripetizioni' },
-      seconds: { ph: String(entry.targetTime || 30), dec: false, lbl: 'Secondi' },
+      weight: { ph: sug ? fmtPeso(sug) : '0', dec: true, lbl: 'Peso' },
+      reps: { ph: sug ? String(sug) : (entry.targetReps || '0'), dec: false, lbl: 'Ripetizioni' },
+      seconds: { ph: sug ? String(sug) : String(entry.targetTime || 30), dec: false, lbl: 'Secondi' },
     }[campo];
     const inp = numField({
       value: serie[campo] ?? '', placeholder: conf.ph,
@@ -310,6 +349,9 @@ function rigaSerie({ entry, serie, indice, etichetta, salva, aggiornaTesta, alCo
         const prec = indice > 0 ? entry.sets[indice - 1] : null;
         for (const campo of campi) {
           if (!serie[campo] && prec?.[campo]) serie[campo] = prec[campo];
+          // Nessuna serie precedente da cui copiare: prendo il suggerimento
+          // che era gia' scritto in grigio nel campo.
+          if (!serie[campo] && suggerito?.[campo]) serie[campo] = String(suggerito[campo]);
         }
         if (campi.includes('reps') && !serie.reps && /^\d+$/.test(entry.targetReps || '')) {
           serie.reps = entry.targetReps;
@@ -344,6 +386,7 @@ function bloccoSingolo(sessione, b, bi, ridisegnaTutto, aggiornaTesta) {
   const entry = b.entries[0];
   const salva = debounce(() => store.updateActive(() => {}), 400);
   const campi = modes.modo(entry.mode).campi;
+  const suggerito = calcolaSuggerimento(sessione, entry);
 
   const righe = el('div', { class: 'sets', dataset: { campi: campi.length } });
 
@@ -359,6 +402,7 @@ function bloccoSingolo(sessione, b, bi, ridisegnaTutto, aggiornaTesta) {
     entry.sets.forEach((serie, i) => {
       const { riga, sotto } = rigaSerie({
         entry, serie, indice: i, etichetta: `serie ${i + 1}`, salva, aggiornaTesta,
+        suggerito,
         alCompletamento: () => {
           if (entry.restSec > 0) avviaRecupero(entry.restSec);
         },
@@ -415,10 +459,11 @@ function bloccoAGiri(sessione, b, bi, ridisegnaTutto, aggiornaTesta) {
         const serie = entry.sets[g];
         if (!serie) return;
         const campi = modes.modo(entry.mode).campi;
+        const suggerito = calcolaSuggerimento(sessione, entry);
 
         const { riga, sotto } = rigaSerie({
           entry, serie, indice: g, etichetta: `${data.nomeDi(entry.exId, entry.name)} giro ${g + 1}`,
-          salva, aggiornaTesta,
+          salva, aggiornaTesta, suggerito,
           alCompletamento: () => {
             // Dentro il giro si passa subito all'esercizio dopo: il recupero
             // vero arriva a fine giro. Se il blocco prevede una pausa breve
@@ -655,13 +700,16 @@ function avviaRecupero(secondi, motivo = '') {
   ]);
   document.body.append(node);
 
-  const conSuono = store.getSettings().sound !== false;
+  const impostazioni = store.getSettings();
+  const conSuono = impostazioni.sound !== false;
+  // Da quanti secondi prima della fine parte il conto alla rovescia.
+  const daQuando = Math.max(0, Math.min(60, impostazioni.countdown ?? 10));
 
   const interval = setInterval(() => {
     rimasti -= 1;
     tempo.textContent = fmtClock(Math.max(0, rimasti));
     fill.style.width = `${Math.max(0, (rimasti / secondi) * 100)}%`;
-    if (conSuono && rimasti > 0 && rimasti <= 3) audio.bipConto();
+    if (conSuono && rimasti > 0 && rimasti <= daQuando) audio.bipConto();
     if (rimasti <= 0) {
       clearInterval(interval);
       tempo.textContent = 'Vai!';

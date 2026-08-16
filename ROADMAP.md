@@ -6,7 +6,7 @@ a sua volta ha bisogno che il salvataggio dei carichi sia corretto.
 
 Legenda: ☐ da fare · ◐ in corso · ☑ fatto
 
-**Tutte e quattro le fasi sono completate.**
+**Fasi 1-5 completate.**
 
 ---
 
@@ -77,3 +77,34 @@ sala si usano davvero (squat, curl, panca piana, lat machine, leg press).
   Safari iOS.
 - Prima di ogni migrazione di schema conviene esportare un backup dalle
   impostazioni.
+
+## Fase 5 — Periodizzazione  ☑ COMPLETATA
+
+- ☑ **Conto alla rovescia regolabile.** Cursore 0-30 s nelle impostazioni: un
+  bip al secondo negli ultimi N secondi, poi il segnale di fine.
+- ☑ **Gruppi di schede** (mesocicli). Un gruppo raccoglie gli allenamenti di
+  un periodo, mostra a che settimana sei, quando hai fatto ciascuna scheda
+  l'ultima volta e quale tocca adesso.
+- ☑ **Lavoro precedente come suggerimento.** Il carico dell'ultima volta
+  compare in grigio nel campo: confermando la serie viene preso, digitando lo
+  si sostituisce. Cerca prima nella stessa scheda, poi in tutto lo storico.
+- ☑ **Progressione**, scegliendo per esercizio fra percentuale a tempo e
+  doppia progressione. Il default sta sul gruppo.
+- ☑ **Settimana di scarico** con due tagli regolabili a cursore, uno sulle
+  serie e uno sul carico.
+- ☑ **Arrotondamento per attrezzo**: bilanciere 2,5 kg, manubri 2 kg,
+  macchine 5 kg, kettlebell 4 kg. Senza, la percentuale produrrebbe pesi che
+  in palestra non si possono caricare.
+
+### Riferimenti consultati
+
+Frequenza e entita' dello scarico, e i due modelli di progressione, vengono
+da queste fonti:
+
+- Deloading: [PMC](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10809978/) ·
+  [survey](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10948666/) ·
+  [Legion](https://legionathletics.com/deload-week/)
+- Progressive overload: [BarBend](https://barbend.com/progressive-overload/) ·
+  [doppia progressione](https://legionathletics.com/double-progression/)
+- Incrementi reali dei dischi:
+  [microloading](https://www.tworepcave.com/17105/barbell-micro-weight-plate-solutions/)

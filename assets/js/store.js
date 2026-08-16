@@ -10,16 +10,21 @@
 import { uid, parseNum } from './ui.js';
 import { MODO_DEFAULT, modo, volumeSerie, secondiSerie } from './modes.js';
 import { aGiri, quanteSottoRighe, ereditaPeso, escludiDalVolume } from './techniques.js';
+import {
+  PROGRESSIONE_DEFAULT, normalizza as normProg, settimanaCorrente, eScarico,
+  scattiMaturati,
+} from './progression.js';
 
 // La chiave resta 'palestra.v1': identifica il deposito, non lo schema.
 // La versione dello schema sta dentro, in `v`, cosi' i dati gia' salvati
 // vengono migrati invece di risultare invisibili sotto una chiave nuova.
 const KEY = 'palestra.v1';
-const SCHEMA = 3;
+const SCHEMA = 4;
 
 const vuoto = () => ({
   v: SCHEMA,
-  settings: { unit: 'kg', restDefault: 90, sound: true },
+  settings: { unit: 'kg', restDefault: 90, sound: true, countdown: 10 },
+  groups: [],
   routines: [],
   sessions: [],
   active: null,
@@ -98,10 +103,22 @@ function migra(data) {
 
   const routines = (Array.isArray(data.routines) ? data.routines : []).map((r) => {
     const blocks = aBlocchi(r);
-    const copia = { ...r, archived: r.archived === true, blocks };
+    const copia = {
+      ...r,
+      archived: r.archived === true,
+      // v4: una scheda puo' appartenere a un gruppo (un mesociclo).
+      groupId: r.groupId || null,
+      blocks,
+    };
     delete copia.items;   // la lista piatta non serve piu'
     return copia;
   });
+
+  const groups = (Array.isArray(data.groups) ? data.groups : []).map((g) => ({
+    ...g,
+    id: g.id || uid(),
+    progression: { ...PROGRESSIONE_DEFAULT, ...(g.progression || {}) },
+  }));
 
   const voceSessione = (e) => ({
     ...e,
@@ -139,6 +156,7 @@ function migra(data) {
   return {
     v: SCHEMA,
     settings: { ...base.settings, ...(data.settings || {}) },
+    groups,
     routines,
     sessions,
     active,
@@ -156,6 +174,133 @@ export const entriesDi = (sessione) =>
 
 export const itemsDi = (scheda) =>
   (scheda.blocks || []).flatMap((b) => b.items || []);
+
+/* --- Gruppi (mesocicli) ---------------------------------------------------- */
+
+export const getGroups = () => state.groups;
+export const getGroup = (id) => state.groups.find((g) => g.id === id) || null;
+
+export function saveGroup(gruppo) {
+  const now = new Date().toISOString();
+  if (gruppo.id) {
+    const i = state.groups.findIndex((g) => g.id === gruppo.id);
+    if (i >= 0) state.groups[i] = { ...state.groups[i], ...gruppo, updatedAt: now };
+  } else {
+    gruppo.id = uid();
+    gruppo.createdAt = now;
+    gruppo.updatedAt = now;
+    // Il ciclo parte da oggi: e' da qui che si contano le settimane per
+    // progressione e scarichi.
+    gruppo.progression = {
+      ...PROGRESSIONE_DEFAULT,
+      ...(gruppo.progression || {}),
+      startedAt: gruppo.progression?.startedAt || now,
+    };
+    state.groups.unshift(gruppo);
+  }
+  salva();
+  return gruppo.id;
+}
+
+/** Elimina il gruppo. Le schede dentro restano, semplicemente senza gruppo. */
+export function deleteGroup(id) {
+  state.groups = state.groups.filter((g) => g.id !== id);
+  for (const r of state.routines) {
+    if (r.groupId === id) r.groupId = null;
+  }
+  salva();
+}
+
+export const getRoutinesOfGroup = (groupId) =>
+  state.routines.filter((r) => r.groupId === groupId && !r.archived);
+
+export const getUngroupedRoutines = () =>
+  state.routines.filter((r) => !r.groupId && !r.archived);
+
+/** Fa ripartire il conteggio delle settimane da oggi. */
+export function riavviaCiclo(groupId) {
+  const g = getGroup(groupId);
+  if (!g) return;
+  g.progression = { ...normProg(g.progression), startedAt: new Date().toISOString() };
+  salva();
+}
+
+/* --- Quando ho fatto l'ultima volta --------------------------------------- */
+
+/** Data dell'ultimo allenamento svolto con una scheda, o null. */
+export function ultimoAllenamento(routineId) {
+  for (const s of state.sessions) {
+    if (s.routineId === routineId) return s.endedAt || s.startedAt;
+  }
+  return null;
+}
+
+/**
+ * Stato di un gruppo a colpo d'occhio: per ogni scheda quando l'hai fatta
+ * l'ultima volta, e quale tocca adesso.
+ *
+ * "Quale tocca" e' la scheda ferma da piu' tempo, con le mai svolte in cima:
+ * e' la risposta alla domanda "cosa ho gia' fatto e cosa mi manca".
+ */
+export function statoGruppo(groupId) {
+  const schede = getRoutinesOfGroup(groupId).map((r) => ({
+    routine: r,
+    ultimo: ultimoAllenamento(r.id),
+  }));
+
+  const prossima = [...schede].sort((a, b) => {
+    if (!a.ultimo && !b.ultimo) return 0;
+    if (!a.ultimo) return -1;
+    if (!b.ultimo) return 1;
+    return new Date(a.ultimo) - new Date(b.ultimo);
+  })[0] || null;
+
+  const g = getGroup(groupId);
+  const settimana = g ? settimanaCorrente(g.progression) : 0;
+
+  return {
+    schede,
+    prossima: prossima?.routine || null,
+    settimana,
+    scarico: g ? eScarico(g.progression, settimana) : false,
+  };
+}
+
+/* --- Lavoro precedente su un esercizio ------------------------------------ */
+
+/**
+ * Com'e' andata l'ultima volta su questo esercizio.
+ *
+ * Cerca prima dentro la stessa scheda: lo stesso esercizio in due schede
+ * diverse ha spesso obiettivi diversi (5 pesanti in una, 12 leggeri
+ * nell'altra), e mescolarli darebbe suggerimenti sbagliati. Solo se non
+ * trova nulla allarga a tutto lo storico.
+ */
+export function ultimaEsecuzione(exId, routineId = null) {
+  const cerca = (filtro) => {
+    for (const s of state.sessions) {
+      if (filtro && s.routineId !== routineId) continue;
+      for (const e of entriesDi(s)) {
+        if (e.exId !== exId || !e.sets.length) continue;
+        const migliore = migliorSerieTra(e.sets, e.mode) || e.sets[0];
+        return {
+          date: s.endedAt || s.startedAt,
+          mode: e.mode,
+          weight: migliore.weight,
+          reps: migliore.reps,
+          seconds: migliore.seconds,
+          sets: e.sets,
+          scatti: e.scatti ?? null,
+          // Serve alla doppia progressione: si sale solo se l'ultima volta
+          // tutte le serie avevano toccato il massimo del range.
+          tutteInCima: e.tutteInCima === true,
+        };
+      }
+    }
+    return null;
+  };
+  return (routineId && cerca(true)) || cerca(false);
+}
 
 function salva() {
   try {
@@ -256,15 +401,32 @@ export function serieVuota(technique) {
 
 /** Avvia una sessione. `routine` puo' essere null per un allenamento libero. */
 export function startSession(routine = null) {
+  const gruppo = routine?.groupId ? getGroup(routine.groupId) : null;
+  const prog = normProg(gruppo?.progression);
+  const settimana = gruppo ? settimanaCorrente(prog) : 0;
+  const scarico = gruppo ? eScarico(prog, settimana) : false;
+  const scatti = gruppo ? scattiMaturati(prog, settimana) : 0;
+
+  // Nello scarico si tagliano le serie: il carico resta, cambia il volume.
+  const serieDopoScarico = (n) => {
+    if (!scarico || !prog.deloadVolumePct) return n;
+    return Math.max(1, Math.round(n * (1 - prog.deloadVolumePct / 100)));
+  };
+
   state.active = {
     id: uid(),
     routineId: routine?.id || null,
+    groupId: routine?.groupId || null,
     name: routine?.name || 'Allenamento libero',
     startedAt: new Date().toISOString(),
+    settimana,
+    scarico,
+    scatti,
     blocks: (routine?.blocks || []).map((b) => {
       // In un gruppo il numero di serie lo detta il blocco: un circuito da
       // 3 giri fa una serie per esercizio a ogni giro.
       const quante = aGiri(b.type) ? Math.max(1, b.rounds || 3) : null;
+      const giri = quante !== null ? serieDopoScarico(quante) : null;
       return {
         id: uid(),
         type: b.type || 'single',
@@ -278,13 +440,17 @@ export function startSession(routine = null) {
           restSec: item.rest ?? state.settings.restDefault,
           mode: item.mode || MODO_DEFAULT,
           technique: item.technique || null,
+          // Progressione: quella dell'esercizio se c'e', altrimenti quella
+          // del gruppo. I pettorali non salgono come le gambe.
+          progression: item.progression || null,
           // L'obiettivo della scheda ("8-12") resta un promemoria a parte: se
           // finisse dentro `reps` verrebbe salvato come ripetizioni effettive
           // e Number("8-12") vale NaN, cioe' una serie da zero nel diario.
           targetReps: item.reps || '',
           targetTime: item.time ?? null,
+          scatti,
           sets: Array.from(
-            { length: quante ?? Math.max(1, item.sets || 3) },
+            { length: giri ?? serieDopoScarico(Math.max(1, item.sets || 3)) },
             () => serieVuota(item.technique),
           ),
         })),
@@ -293,6 +459,21 @@ export function startSession(routine = null) {
   };
   salva();
   return state.active;
+}
+
+/** Progressione da applicare a un esercizio: la sua, o quella del gruppo. */
+export function progressioneDi(entry, groupId) {
+  const g = groupId ? getGroup(groupId) : null;
+  return normProg(entry?.progression || g?.progression);
+}
+
+/** Estremi del range di ripetizioni scritto nella scheda ("8-12" -> 8 e 12). */
+export function rangeRipetizioni(target) {
+  const m = String(target || '').match(/(\d+)\s*[-–]\s*(\d+)/);
+  if (m) return { min: Number(m[1]), max: Number(m[2]) };
+  const secco = String(target || '').match(/^\s*(\d+)\s*$/);
+  if (secco) return { min: Number(secco[1]), max: Number(secco[1]) };
+  return null;
 }
 
 /** Blocco di un solo esercizio, per gli allenamenti liberi. */
@@ -326,6 +507,15 @@ export function finishSession() {
 
   const ripulisci = (e) => ({
     ...e,
+    // La doppia progressione ha bisogno di sapere se il range e' stato
+    // chiuso su TUTTE le serie: calcolarlo ora, con l'obiettivo ancora
+    // sott'occhio, evita di doverlo ricostruire dopo dal solo storico.
+    tutteInCima: (() => {
+      const r = rangeRipetizioni(e.targetReps);
+      if (!r) return false;
+      const fatte = e.sets.filter((s) => s.done);
+      return fatte.length > 0 && fatte.every((s) => parseNum(s.reps) >= r.max);
+    })(),
     sets: e.sets
       // Una serie vale se e' spuntata e contiene almeno un dato: cosi'
       // vale anche un plank da 45s, che non ha ne' peso ne' ripetizioni.
@@ -366,9 +556,12 @@ export function finishSession() {
   const session = {
     id: a.id,
     routineId: a.routineId,
+    groupId: a.groupId || null,
     name: a.name,
     startedAt: a.startedAt,
     endedAt: new Date().toISOString(),
+    settimana: a.settimana ?? 0,
+    scarico: a.scarico === true,
     blocks,
   };
   state.sessions.unshift(session);
