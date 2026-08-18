@@ -480,12 +480,7 @@ function bloccoAGiri(sessione, b, bi, ridisegnaTutto, aggiornaTesta) {
         lista.append(
           el('div', { class: 'giro__ex' }, [
             el('div', { class: 'giro__nome' }, [
-              el('div', { class: 'giro__thumb' }, [
-                el('img', {
-                  src: data.thumbUrlFor(entry.exId, entry.mediaId),
-                  alt: '', loading: 'lazy', decoding: 'async',
-                }),
-              ]),
+              el('div', { class: 'giro__thumb' }, [data.miniatura(entry.exId, entry.mediaId, entry.name)]),
               el('span', {}, [
                 data.nomeDi(entry.exId, entry.name),
                 entry.technique
@@ -545,12 +540,7 @@ function bloccoAGiri(sessione, b, bi, ridisegnaTutto, aggiornaTesta) {
 
 function testaEsercizio(entry, sessione, bi, ei, ridisegnaTutto, aggiornaTesta) {
   return el('div', { class: 'exblock__head' }, [
-    el('div', { class: 'exblock__thumb' }, [
-      el('img', {
-        src: data.thumbUrlFor(entry.exId, entry.mediaId),
-        alt: '', loading: 'lazy', decoding: 'async',
-      }),
-    ]),
+    el('div', { class: 'exblock__thumb' }, [data.miniatura(entry.exId, entry.mediaId, entry.name)]),
     el('div', { class: 'exblock__name' }, [
       data.nomeDi(entry.exId, entry.name),
       el('small', {
@@ -652,9 +642,7 @@ function scegliEsercizio(sessione, dopo) {
               dopo();
             },
           }, [
-            el('div', { class: 'row__thumb' }, [
-              el('img', { src: data.thumbUrl(ex), alt: '', loading: 'lazy', decoding: 'async' }),
-            ]),
+            el('div', { class: 'row__thumb' }, [data.miniatura(ex.i, ex.m, data.nome(ex))]),
             el('div', { class: 'row__main' }, [
               el('div', { class: 'row__title', text: data.nome(ex) }),
               el('div', { class: 'row__sub', text: `${data.labelTarget(ex.t)} · ${data.labelEquipment(ex.e)}` }),

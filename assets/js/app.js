@@ -106,6 +106,10 @@ function aggiornaBadgeSessione() {
 async function avvia() {
   try {
     await data.loadIndex();
+    // Gli esercizi creati dall'utente entrano nella stessa lista del
+    // catalogo, altrimenti resterebbero fuori da ricerca e filtri.
+    data.impostaPersonalizzati(store.getCustomExercises());
+    store.subscribe((st) => data.impostaPersonalizzati(st.customExercises));
   } catch (err) {
     boot.replaceChildren(
       el('p', { class: 'boot__text', style: 'max-width:34ch;text-align:center;line-height:1.6' }, [

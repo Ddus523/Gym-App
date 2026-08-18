@@ -10,6 +10,8 @@
  */
 
 let index = null;      // { version, count, attribution, taxonomy, exercises }
+let personalizzati = [];   // creati dall'utente, iniettati nel catalogo
+let tutti = [];            // catalogo + personalizzati, la lista che si cerca
 let byId = new Map();
 let details = null;
 let detailsPromise = null;
@@ -20,9 +22,29 @@ export async function loadIndex() {
   if (!res.ok) throw new Error(`Impossibile caricare il catalogo (HTTP ${res.status})`);
   index = await res.json();
 
+  ricostruisci();
+  return index;
+}
+
+/**
+ * Rimette insieme catalogo ed esercizi personalizzati.
+ *
+ * Va richiamata quando l'utente ne crea, modifica o elimina uno: la lista
+ * cercabile e' una sola, altrimenti i personalizzati resterebbero fuori da
+ * ricerca, filtri e statistiche.
+ */
+export function impostaPersonalizzati(lista) {
+  personalizzati = (lista || []).map((e) => ({ ...e, custom: true }));
+  if (index) ricostruisci();
+}
+
+function ricostruisci() {
+  tutti = [...personalizzati, ...index.exercises];
+  byId = new Map();
+
   // Precalcolo il testo su cui cerchiamo: farlo una volta sola su 1324 record
   // costa pochi ms e rende la ricerca istantanea a ogni tasto premuto.
-  for (const e of index.exercises) {
+  for (const e of tutti) {
     // La ricerca copre entrambe le lingue: le schede e i video in giro sono
     // quasi tutti in inglese, e perdere quell'aggancio sarebbe un passo
     // indietro. "panca" e "bench" devono trovare le stesse cose.
@@ -35,7 +57,6 @@ export async function loadIndex() {
     ].join(' ').toLowerCase();
     byId.set(e.i, e);
   }
-  return index;
 }
 
 export async function loadDetails() {
@@ -66,7 +87,7 @@ export function prefetchDetails() {
 }
 
 export const getIndex = () => index;
-export const all = () => index.exercises;
+export const all = () => tutti;
 export const getExercise = (id) => byId.get(id) || null;
 export const getDetail = (id) => details?.[id] || null;
 export const taxonomy = () => index.taxonomy;
@@ -109,7 +130,41 @@ export const labelMuscle = (k) => index.taxonomy.muscle[k] || k;
 /* I nomi file seguono "<id>-<mediaId>.<ext>", quindi li ricostruiamo invece
    di trascinare due path per record dentro l'indice. */
 
+export const haMedia = (ex) => !!(ex && ex.m && !ex.custom);
+
 export const thumbUrl = (ex) => `images/${ex.i}-${ex.m}.jpg`;
+
+/**
+ * Contenuto di una miniatura: l'immagine se l'esercizio ce l'ha, altrimenti
+ * un segnaposto con l'iniziale.
+ *
+ * Gli esercizi creati dall'utente non hanno una figura — il catalogo ne ha
+ * una per ognuno, i suoi no — e lasciare un riquadro bianco vuoto li
+ * farebbe sembrare rotti.
+ */
+export function miniatura(exId, mediaId, nomeVisibile = '') {
+  const ex = byId.get(exId);
+  const testo = nomeVisibile || nome(ex) || '?';
+
+  if (ex ? haMedia(ex) : mediaId) {
+    const img = document.createElement('img');
+    img.src = `images/${exId}-${ex ? ex.m : mediaId}.jpg`;
+    img.alt = '';
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    return img;
+  }
+
+  const ph = document.createElement('span');
+  ph.className = 'segnaposto';
+  ph.textContent = testo.trim().charAt(0).toUpperCase() || '?';
+  // Colore stabile derivato dal nome: due esercizi diversi restano
+  // distinguibili a colpo d'occhio senza dover scegliere niente a mano.
+  let h = 0;
+  for (let k = 0; k < testo.length; k++) h = (h * 31 + testo.charCodeAt(k)) % 360;
+  ph.style.setProperty('--tinta', String(h));
+  return ph;
+}
 export const gifUrl = (ex) => `videos/${ex.i}-${ex.m}.gif`;
 
 /** Variante che accetta id + mediaId salvati dentro schede e sessioni. */
@@ -122,12 +177,26 @@ export const thumbUrlFor = (exId, mediaId) =>
 const norm = (s) =>
   s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 
-export function search({ query = '', bodyPart = '', equipment = '', target = '' } = {}) {
-  let out = index.exercises;
+/** Accetta sia un valore singolo sia una lista, per non rompere i richiami. */
+const comeLista = (v) => (Array.isArray(v) ? v.filter(Boolean) : (v ? [v] : []));
 
-  if (bodyPart) out = out.filter((e) => e.b === bodyPart);
-  if (equipment) out = out.filter((e) => e.e === equipment);
-  if (target) out = out.filter((e) => e.t === target);
+/**
+ * Ricerca con filtri a selezione multipla.
+ *
+ * Dentro lo stesso filtro vale OR, fra filtri diversi vale AND: "manubri
+ * oppure cavi" e allo stesso tempo "petto". E' il comportamento che ci si
+ * aspetta e l'unico che dia risultati utili.
+ */
+export function search({ query = '', bodyPart = [], equipment = [], target = [] } = {}) {
+  let out = tutti;
+
+  const bp = comeLista(bodyPart);
+  const eq = comeLista(equipment);
+  const tg = comeLista(target);
+
+  if (bp.length) out = out.filter((e) => bp.includes(e.b));
+  if (eq.length) out = out.filter((e) => eq.includes(e.e));
+  if (tg.length) out = out.filter((e) => tg.includes(e.t));
 
   const q = norm(query);
   if (q) {
@@ -151,11 +220,25 @@ export function search({ query = '', bodyPart = '', equipment = '', target = '' 
   return out;
 }
 
-/** Valori disponibili per un filtro, ordinati per frequenza decrescente. */
-export function facet(field) {
+/**
+ * Valori disponibili per un filtro, con quanti esercizi ciascuno.
+ *
+ * I conteggi tengono conto degli ALTRI filtri attivi ma non di se stessi:
+ * scegliendo "petto" i numeri accanto agli attrezzi dicono quanti esercizi
+ * per il petto ha ciascun attrezzo, che e' l'informazione utile. Contare se
+ * stesso azzererebbe tutte le voci non selezionate.
+ */
+export function facet(field, filtri = {}) {
+  const chiave = { b: 'bodyPart', e: 'equipment', t: 'target' }[field];
+  const altri = { ...filtri, query: '', [chiave]: [] };
+  const base = search(altri);
+
   const counts = new Map();
-  for (const e of index.exercises) {
-    counts.set(e[field], (counts.get(e[field]) || 0) + 1);
-  }
-  return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  for (const e of base) counts.set(e[field], (counts.get(e[field]) || 0) + 1);
+
+  // Tengo anche i valori a zero, altrimenti una voce gia' selezionata
+  // potrebbe sparire dal pannello mentre la stai usando.
+  for (const e of tutti) if (!counts.has(e[field])) counts.set(e[field], 0);
+
+  return [...counts.entries()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])));
 }

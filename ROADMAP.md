@@ -6,7 +6,7 @@ a sua volta ha bisogno che il salvataggio dei carichi sia corretto.
 
 Legenda: ☐ da fare · ◐ in corso · ☑ fatto
 
-**Fasi 1-5 completate.**
+**Fasi 1-6 completate.**
 
 ---
 
@@ -108,3 +108,26 @@ da queste fonti:
   [doppia progressione](https://legionathletics.com/double-progression/)
 - Incrementi reali dei dischi:
   [microloading](https://www.tworepcave.com/17105/barbell-micro-weight-plate-solutions/)
+
+## Fase 6 — Esercizi personalizzati, filtri multipli, ordine  ☑ COMPLETATA
+
+- ☑ **Esercizi personalizzati** per quello che il catalogo non ha: nome, zona,
+  attrezzo, muscolo e note. Vivono insieme agli allenamenti, quindi finiscono
+  nel backup, e compaiono nel catalogo insieme agli altri. Si creano dalla
+  schermata Esercizi e dall'editor della scheda.
+- ☑ **Filtri a selezione multipla** su zona, attrezzo e muscolo: OR dentro lo
+  stesso filtro, AND fra filtri diversi. Pannello a spunte con i conteggi che
+  tengono conto degli altri filtri gia' attivi.
+- ☑ **Ordine delle schede nel gruppo** con le frecce, e la rotazione lo segue:
+  dopo B tocca C.
+
+### Bug corretti strada facendo
+
+- Il backup **non salvava i gruppi**: erano stati aggiunti nella fase 5 senza
+  aggiornare l'esportazione. Un backup fatto dopo quella pubblicazione avrebbe
+  perso i mesocicli con le loro impostazioni di progressione. Ora esporta e
+  reimporta gruppi ed esercizi personalizzati, e i backup vecchi restano
+  leggibili.
+- `Node.append(null)` non ignora il valore: stampa la stringa "null" in
+  pagina. Comparve sotto il titolo degli esercizi personalizzati. Aggiunto un
+  helper che salta i figli vuoti.

@@ -19,12 +19,13 @@ import {
 // La versione dello schema sta dentro, in `v`, cosi' i dati gia' salvati
 // vengono migrati invece di risultare invisibili sotto una chiave nuova.
 const KEY = 'palestra.v1';
-const SCHEMA = 4;
+const SCHEMA = 5;
 
 const vuoto = () => ({
   v: SCHEMA,
   settings: { unit: 'kg', restDefault: 90, sound: true, countdown: 10 },
   groups: [],
+  customExercises: [],
   routines: [],
   sessions: [],
   active: null,
@@ -118,7 +119,14 @@ function migra(data) {
     ...g,
     id: g.id || uid(),
     progression: { ...PROGRESSIONE_DEFAULT, ...(g.progression || {}) },
+    // v5: l'ordine delle schede dentro il gruppo, che ora guida anche la
+    // rotazione. Vuoto = si usa l'ordine di creazione.
+    order: Array.isArray(g.order) ? g.order : [],
   }));
+
+  // v5: esercizi creati dall'utente, per quello che il catalogo non ha.
+  const customExercises = (Array.isArray(data.customExercises) ? data.customExercises : [])
+    .map((e) => ({ ...e, i: e.i || `u-${uid()}`, custom: true }));
 
   const voceSessione = (e) => ({
     ...e,
@@ -157,6 +165,7 @@ function migra(data) {
     v: SCHEMA,
     settings: { ...base.settings, ...(data.settings || {}) },
     groups,
+    customExercises,
     routines,
     sessions,
     active,
@@ -211,8 +220,44 @@ export function deleteGroup(id) {
   salva();
 }
 
-export const getRoutinesOfGroup = (groupId) =>
-  state.routines.filter((r) => r.groupId === groupId && !r.archived);
+/**
+ * Schede di un gruppo, nell'ordine deciso dall'utente.
+ *
+ * L'ordine e' una lista di id sul gruppo. Chi non compare in quella lista
+ * (una scheda appena aggiunta) finisce in fondo, cosi' non sparisce mai.
+ */
+export function getRoutinesOfGroup(groupId) {
+  const dentro = state.routines.filter((r) => r.groupId === groupId && !r.archived);
+  const g = getGroup(groupId);
+  const ordine = g?.order || [];
+  return [...dentro].sort((a, b) => {
+    const ia = ordine.indexOf(a.id);
+    const ib = ordine.indexOf(b.id);
+    if (ia !== -1 || ib !== -1) {
+      return (ia === -1 ? Infinity : ia) - (ib === -1 ? Infinity : ib);
+    }
+    // Nessun ordine impostato: si va per data di creazione, dalla piu'
+    // vecchia. Le schede stanno in `state.routines` dalla piu' recente
+    // (ci finiscono con unshift), e senza questo si vedrebbe C, B, A.
+    return new Date(a.createdAt || 0) - new Date(b.createdAt || 0);
+  });
+}
+
+/** Sposta una scheda su (-1) o giu' (+1) dentro il suo gruppo. */
+export function spostaInGruppo(groupId, routineId, delta) {
+  const g = getGroup(groupId);
+  if (!g) return;
+  // Riparto dall'ordine effettivo: cosi' anche le schede mai ordinate
+  // prendono una posizione stabile al primo spostamento.
+  const ids = getRoutinesOfGroup(groupId).map((r) => r.id);
+  const i = ids.indexOf(routineId);
+  const j = i + delta;
+  if (i < 0 || j < 0 || j >= ids.length) return;
+  [ids[i], ids[j]] = [ids[j], ids[i]];
+  g.order = ids;
+  g.updatedAt = new Date().toISOString();
+  salva();
+}
 
 export const getUngroupedRoutines = () =>
   state.routines.filter((r) => !r.groupId && !r.archived);
@@ -223,6 +268,68 @@ export function riavviaCiclo(groupId) {
   if (!g) return;
   g.progression = { ...normProg(g.progression), startedAt: new Date().toISOString() };
   salva();
+}
+
+/* --- Esercizi personalizzati ----------------------------------------------- */
+
+/**
+ * Esercizi creati dall'utente, per quello che il catalogo non ha.
+ *
+ * Vivono qui insieme agli allenamenti, non nel catalogo: cosi' finiscono
+ * automaticamente nel backup, e restano tuoi anche quando il dataset degli
+ * esercizi viene aggiornato.
+ *
+ * L'identificativo ha il prefisso "u-" per non collidere mai con quelli del
+ * catalogo, che sono numerici a quattro cifre.
+ */
+export const getCustomExercises = () => state.customExercises;
+
+export const getCustomExercise = (id) =>
+  state.customExercises.find((e) => e.i === id) || null;
+
+export function saveCustomExercise(ex) {
+  const now = new Date().toISOString();
+  const pulito = {
+    i: ex.i || `u-${uid()}`,
+    n: (ex.n || '').trim(),
+    b: ex.b || 'chest',
+    e: ex.e || 'body weight',
+    t: ex.t || 'pectorals',
+    note: (ex.note || '').trim(),
+    custom: true,
+    updatedAt: now,
+  };
+  const i = state.customExercises.findIndex((x) => x.i === pulito.i);
+  if (i >= 0) {
+    state.customExercises[i] = { ...state.customExercises[i], ...pulito };
+  } else {
+    pulito.createdAt = now;
+    state.customExercises.unshift(pulito);
+  }
+  salva();
+  return pulito.i;
+}
+
+/**
+ * Elimina un esercizio personalizzato.
+ *
+ * Schede e diario non si rompono: salvano gia' il nome al loro interno, e
+ * continuano a mostrarlo. Perde solo il collegamento alla scheda dettaglio.
+ */
+export function deleteCustomExercise(id) {
+  state.customExercises = state.customExercises.filter((e) => e.i !== id);
+  salva();
+}
+
+/** Dove e' usato un esercizio personalizzato, per avvisare prima di eliminarlo. */
+export function usiDiEsercizio(exId) {
+  const schede = state.routines.filter(
+    (r) => itemsDi(r).some((i) => i.exId === exId),
+  ).length;
+  const allenamenti = state.sessions.filter(
+    (s) => entriesDi(s).some((e) => e.exId === exId),
+  ).length;
+  return { schede, allenamenti };
 }
 
 /* --- Quando ho fatto l'ultima volta --------------------------------------- */
@@ -248,12 +355,19 @@ export function statoGruppo(groupId) {
     ultimo: ultimoAllenamento(r.id),
   }));
 
-  const prossima = [...schede].sort((a, b) => {
-    if (!a.ultimo && !b.ultimo) return 0;
-    if (!a.ultimo) return -1;
-    if (!b.ultimo) return 1;
-    return new Date(a.ultimo) - new Date(b.ultimo);
-  })[0] || null;
+  // La prossima segue l'ordine impostato: e' cosi' che funziona una
+  // divisione di allenamenti, si girano in sequenza. Trovo l'ultima svolta
+  // in assoluto e propongo quella che viene dopo, tornando in cima a fine
+  // giro. Se non ne ho mai fatta nessuna, si parte dalla prima.
+  let prossima = schede[0] || null;
+  const svolte = schede.filter((x) => x.ultimo);
+  if (svolte.length) {
+    const ultimaFatta = svolte.reduce(
+      (best, x) => (new Date(x.ultimo) > new Date(best.ultimo) ? x : best),
+    );
+    const i = schede.findIndex((x) => x.routine.id === ultimaFatta.routine.id);
+    prossima = schede[(i + 1) % schede.length];
+  }
 
   const g = getGroup(groupId);
   const settimana = g ? settimanaCorrente(g.progression) : 0;
@@ -377,8 +491,24 @@ export function saveRoutine(routine) {
     routine.updatedAt = now;
     state.routines.unshift(routine);
   }
+  registraNellOrdine(routine.id, routine.groupId);
   salva();
   return routine.id;
+}
+
+/**
+ * Accoda una scheda in fondo all'ordine del suo gruppo.
+ *
+ * Serve a fissare la sequenza appena la scheda entra nel gruppo: appoggiarsi
+ * alla data di creazione non basta, perche' schede create nello stesso
+ * istante risulterebbero pari e l'ordine ballerebbe.
+ */
+function registraNellOrdine(routineId, groupId) {
+  if (!groupId) return;
+  const g = getGroup(groupId);
+  if (!g) return;
+  g.order = g.order || [];
+  if (!g.order.includes(routineId)) g.order.push(routineId);
 }
 
 export function deleteRoutine(id) {
@@ -757,6 +887,8 @@ export function esporta() {
     exportedAt: new Date().toISOString(),
     data: {
       settings: state.settings,
+      groups: state.groups,
+      customExercises: state.customExercises,
       routines: state.routines,
       sessions: state.sessions,
     },
@@ -785,7 +917,13 @@ function validaBackup(obj) {
   if (!Array.isArray(d.routines) || !Array.isArray(d.sessions)) {
     throw new Error("Il file non sembra un backup di questa app: mancano 'routines' e 'sessions'.");
   }
-  return d;
+  // I backup fatti con le versioni precedenti non hanno gruppi ed esercizi
+  // personalizzati: vanno accettati lo stesso, semplicemente vuoti.
+  return {
+    ...d,
+    groups: Array.isArray(d.groups) ? d.groups : [],
+    customExercises: Array.isArray(d.customExercises) ? d.customExercises : [],
+  };
 }
 
 /**
@@ -804,17 +942,32 @@ export function importa(obj, mode = 'merge') {
     return { ...n, mode };
   }
 
-  const rIds = new Set(state.routines.map((r) => r.id));
-  const sIds = new Set(state.sessions.map((s) => s.id));
-  const nuoveRoutine = d.routines.filter((r) => r.id && !rIds.has(r.id));
-  const nuoveSessioni = d.sessions.filter((s) => s.id && !sIds.has(s.id));
+  // Aggiunge solo cio' che manca, confrontando gli id: reimportare due volte
+  // lo stesso file non crea doppioni.
+  const mancanti = (nuovi, esistenti) => {
+    const ids = new Set(esistenti.map((x) => x.id || x.i));
+    return (nuovi || []).filter((x) => (x.id || x.i) && !ids.has(x.id || x.i));
+  };
 
+  const nuoveRoutine = mancanti(d.routines, state.routines);
+  const nuoveSessioni = mancanti(d.sessions, state.sessions);
+  const nuoviGruppi = mancanti(d.groups, state.groups);
+  const nuoviEsercizi = mancanti(d.customExercises, state.customExercises);
+
+  state.groups = [...nuoviGruppi, ...state.groups];
+  state.customExercises = [...nuoviEsercizi, ...state.customExercises];
   state.routines = [...nuoveRoutine, ...state.routines];
   state.sessions = [...nuoveSessioni, ...state.sessions].sort(
     (a, b) => new Date(b.startedAt) - new Date(a.startedAt),
   );
   salva();
-  return { routines: nuoveRoutine.length, sessions: nuoveSessioni.length, mode };
+  return {
+    routines: nuoveRoutine.length,
+    sessions: nuoveSessioni.length,
+    groups: nuoviGruppi.length,
+    customExercises: nuoviEsercizi.length,
+    mode,
+  };
 }
 
 export function cancellaTutto() {

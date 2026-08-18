@@ -135,9 +135,7 @@ export function renderSessionDetail(root, id) {
     lista.append(
       el('div', { class: 'exblock' }, [
         el('div', { class: 'exblock__head' }, [
-          el('div', { class: 'exblock__thumb' }, [
-            el('img', { src: data.thumbUrlFor(e.exId, e.mediaId), alt: '', loading: 'lazy', decoding: 'async' }),
-          ]),
+          el('div', { class: 'exblock__thumb' }, [data.miniatura(e.exId, e.mediaId, e.name)]),
           el('div', { class: 'exblock__name' }, [
             data.nomeDi(e.exId, e.name),
             el('small', {

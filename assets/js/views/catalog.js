@@ -2,7 +2,7 @@
 
 import {
   el, icon, toast, modal, promptModal, emptyState, backLink, debounce,
-  plural, fmtDateShort, fmtPeso, fmtVolume, uid,
+  plural, fmtDateShort, fmtPeso, fmtVolume, uid, confirmModal, aggiungi,
 } from '../ui.js';
 import { graficoLinea } from '../chart.js';
 import * as modes from '../modes.js';
@@ -13,15 +13,29 @@ const PAGE = 60;   // quante schede aggiungo a ogni scroll
 
 // Lo stato dei filtri sopravvive alla navigazione: se apro un esercizio e
 // torno indietro, ritrovo la ricerca come l'avevo lasciata.
-const filtri = { query: '', bodyPart: '', equipment: '', target: '' };
+// Ogni filtro tiene una LISTA di valori: dentro lo stesso filtro vale OR,
+// fra filtri diversi vale AND.
+const filtri = { query: '', bodyPart: [], equipment: [], target: [] };
+
+const CAMPI_FILTRO = [
+  { chiave: 'bodyPart', campo: 'b', titolo: 'Zona', etichetta: () => data.labelBodyPart },
+  { chiave: 'equipment', campo: 'e', titolo: 'Attrezzo', etichetta: () => data.labelEquipment },
+  { chiave: 'target', campo: 't', titolo: 'Muscolo', etichetta: () => data.labelTarget },
+];
 let scrollY = 0;
 
 /* --- Griglia -------------------------------------------------------------- */
 
 export function renderCatalog(root) {
-  const head = el('div', { class: 'page-head' }, [
-    el('h1', { text: 'Esercizi' }),
-    el('p', { text: `${data.getIndex().count} esercizi con animazione e istruzioni in italiano` }),
+  const head = el('div', { class: 'between page-head' }, [
+    el('div', {}, [
+      el('h1', { text: 'Esercizi' }),
+      el('p', { text: `${data.all().length} esercizi, istruzioni in italiano` }),
+    ]),
+    el('button', {
+      class: 'btn btn--ghost btn--sm',
+      'on:click': () => modificaEsercizioCustom(null, (id) => { location.hash = `#/esercizi/${id}`; }),
+    }, [icon('plus', 15), 'Crea']),
   ]);
 
   const input = el('input', {
@@ -41,11 +55,7 @@ export function renderCatalog(root) {
 
   const searchbar = el('div', { class: 'searchbar' }, [icon('search'), input, clear]);
 
-  const selects = el('div', { class: 'filters' }, [
-    makeSelect('bodyPart', 'b', 'Tutte le zone', data.labelBodyPart),
-    makeSelect('equipment', 'e', 'Tutti gli attrezzi', data.labelEquipment),
-    makeSelect('target', 't', 'Tutti i muscoli', data.labelTarget),
-  ]);
+  const selects = el('div', { class: 'filtri-barra' });
 
   const active = el('div', { class: 'chips' });
   const count = el('p', { class: 'result-count' });
@@ -79,58 +89,79 @@ export function renderCatalog(root) {
         emptyState({
           iconName: 'search',
           title: 'Nessun esercizio trovato',
-          text: 'Prova con un altro termine o azzera i filtri.',
-          action: el('button', {
+          text: 'Prova con un altro termine, azzera i filtri, oppure crealo tu.',
+          action: el('div', { class: 'cluster', style: 'justify-content:center' }, [
+          el('button', {
             class: 'btn btn--primary',
+            text: 'Crea questo esercizio',
+            'on:click': () => modificaEsercizioCustom(
+              { n: filtri.query },
+              (id) => { location.hash = `#/esercizi/${id}`; },
+            ),
+          }),
+          el('button', {
+            class: 'btn btn--ghost',
             text: 'Azzera filtri',
             'on:click': () => {
-              Object.assign(filtri, { query: '', bodyPart: '', equipment: '', target: '' });
+              Object.assign(filtri, { query: '', bodyPart: [], equipment: [], target: [] });
               input.value = '';
-              selects.querySelectorAll('select').forEach((s) => { s.value = ''; });
               applica();
             },
           }),
+          ]),
         }),
       );
     }
     disegnaChip();
+    disegnaPulsantiFiltro();
   }
 
   function disegnaChip() {
     active.replaceChildren();
-    const voci = [
-      ['bodyPart', data.labelBodyPart],
-      ['equipment', data.labelEquipment],
-      ['target', data.labelTarget],
-    ];
-    for (const [chiave, etichetta] of voci) {
-      if (!filtri[chiave]) continue;
+    for (const { chiave, etichetta } of CAMPI_FILTRO) {
+      for (const valore of filtri[chiave]) {
+        active.append(
+          el('button', {
+            class: 'chip', 'aria-pressed': 'true', type: 'button',
+            'on:click': () => {
+              filtri[chiave] = filtri[chiave].filter((v) => v !== valore);
+              applica();
+            },
+          }, [etichetta()(valore), el('span', { class: 'chip__x', text: '×' })]),
+        );
+      }
+    }
+    if (active.children.length > 1) {
       active.append(
         el('button', {
-          class: 'chip', 'aria-pressed': 'true', type: 'button',
+          class: 'chip chip--azzera', type: 'button', text: 'Azzera tutto',
           'on:click': () => {
-            filtri[chiave] = '';
-            selects.querySelector(`[data-key="${chiave}"]`).value = '';
+            for (const { chiave } of CAMPI_FILTRO) filtri[chiave] = [];
             applica();
           },
-        }, [etichetta(filtri[chiave]), el('span', { class: 'chip__x', text: '×' })]),
+        }),
       );
     }
   }
 
-  function makeSelect(chiave, campo, placeholder, etichetta) {
-    const sel = el('select', {
-      class: 'select',
-      dataset: { key: chiave },
-      'aria-label': placeholder,
-      'on:change': (e) => { filtri[chiave] = e.target.value; applica(); },
-    });
-    sel.append(el('option', { value: '', text: placeholder }));
-    for (const [valore, n] of data.facet(campo)) {
-      sel.append(el('option', { value: valore, text: `${etichetta(valore)} (${n})` }));
+  function disegnaPulsantiFiltro() {
+    selects.replaceChildren();
+    for (const def of CAMPI_FILTRO) {
+      const scelti = filtri[def.chiave];
+      selects.append(
+        el('button', {
+          class: `filtro-btn ${scelti.length ? 'is-attivo' : ''}`,
+          type: 'button',
+          'on:click': () => apriPannelloFiltro(def, applica),
+        }, [
+          el('span', { text: def.titolo }),
+          scelti.length
+            ? el('span', { class: 'filtro-btn__n', text: String(scelti.length) })
+            : null,
+          icon('chev', 14),
+        ]),
+      );
     }
-    sel.value = filtri[chiave];
-    return sel;
   }
 
   input.addEventListener('input', debounce((e) => {
@@ -172,15 +203,7 @@ function cardEsercizio(ex) {
     // riparte da qui invece che dall'inizio.
     'on:click': () => { scrollY = window.scrollY; },
   }, [
-    el('div', { class: 'card__media' }, [
-      el('img', {
-        src: data.thumbUrl(ex),
-        alt: data.nome(ex),
-        loading: 'lazy',
-        decoding: 'async',
-        width: 180, height: 180,
-      }),
-    ]),
+    el('div', { class: 'card__media' }, [data.miniatura(ex.i, ex.m, data.nome(ex))]),
     el('div', { class: 'card__body' }, [
       el('div', { class: 'card__name', text: data.nome(ex) }),
       el('div', { class: 'card__meta' }, [
@@ -206,14 +229,17 @@ export async function renderExercise(root, id) {
 
   root.append(backLink('#/esercizi', 'Esercizi'));
 
-  root.append(
+  aggiungi(root,
     el('div', { class: 'detail__media' }, [
-      el('img', {
-        src: data.gifUrl(ex),
-        alt: `Animazione: ${data.nome(ex)}`,
-        width: 180, height: 180,
-        decoding: 'async',
-      }),
+      // Gli esercizi creati dall'utente non hanno l'animazione del catalogo.
+      data.haMedia(ex)
+        ? el('img', {
+          src: data.gifUrl(ex),
+          alt: `Animazione: ${data.nome(ex)}`,
+          width: 180, height: 180,
+          decoding: 'async',
+        })
+        : data.miniatura(ex.i, ex.m, data.nome(ex)),
     ]),
     el('h1', { class: 'detail__title', text: data.nome(ex) }),
     // Il nome originale resta a vista: serve per ritrovare l'esercizio su
@@ -226,22 +252,50 @@ export async function renderExercise(root, id) {
       el('span', { class: 'tag', text: data.labelBodyPart(ex.b) }),
       el('span', { class: 'tag', text: data.labelEquipment(ex.e) }),
     ]),
+    ex.note ? el('p', { class: 'muted', style: 'margin:-6px 0 16px;font-size:14px' }, [ex.note]) : null,
     el('div', { class: 'cluster' }, [
       el('button', {
         class: 'btn btn--primary',
         'on:click': () => aggiungiAScheda(ex),
       }, [icon('plus', 18), 'Aggiungi a una scheda']),
+      // Solo i personalizzati si modificano: il catalogo e' in sola lettura.
+      ex.custom ? el('button', {
+        class: 'btn btn--ghost',
+        'on:click': () => modificaEsercizioCustom(ex, () => {
+          location.hash = '#/esercizi';
+        }),
+      }, [icon('edit', 16), 'Modifica']) : null,
+      ex.custom ? el('button', {
+        class: 'btn btn--danger',
+        'on:click': async () => {
+          const usi = store.usiDiEsercizio(ex.i);
+          const dettaglio = (usi.schede || usi.allenamenti)
+            ? `È usato in ${plural(usi.schede, 'scheda', 'schede')} e ${plural(usi.allenamenti, 'allenamento', 'allenamenti')}. Lì resterà il nome, ma non sarà più apribile.`
+            : 'Non è usato da nessuna parte.';
+          const ok = await confirmModal({
+            title: 'Eliminare l\'esercizio?',
+            message: dettaglio,
+            confirmLabel: 'Elimina', danger: true,
+          });
+          if (!ok) return;
+          store.deleteCustomExercise(ex.i);
+          toast('Esercizio eliminato');
+          location.hash = '#/esercizi';
+        },
+      }, [icon('trash', 16), 'Elimina']) : null,
     ]),
   );
 
   // Il corpo delle istruzioni arriva da details.json, che potrebbe non essere
-  // ancora sceso: mostro un segnaposto e lo riempio quando arriva.
+  // ancora sceso: mostro un segnaposto e lo riempio quando arriva. Gli
+  // esercizi personalizzati non ne hanno, quindi si salta tutto.
   const corpo = el('div', { class: 'section' }, [
     el('p', { class: 'faint', text: 'Caricamento istruzioni…' }),
   ]);
-  root.append(corpo);
+  if (!ex.custom) root.append(corpo);
 
   try {
+    if (ex.custom) throw new Error('senza istruzioni');
     await data.loadDetails();
     const d = data.getDetail(id);
     corpo.replaceChildren();
@@ -269,14 +323,151 @@ export async function renderExercise(root, id) {
       );
     }
   } catch {
-    corpo.replaceChildren(
-      el('p', { class: 'faint', text: 'Non è stato possibile caricare le istruzioni.' }),
-    );
+    if (!ex.custom) {
+      corpo.replaceChildren(
+        el('p', { class: 'faint', text: 'Non è stato possibile caricare le istruzioni.' }),
+      );
+    }
   }
 
   root.append(progressiEsercizio(id));
 
   root.append(creditFooter());
+}
+
+/* --- Pannello di un filtro -------------------------------------------------- */
+
+/**
+ * Pannello a spunte per un filtro.
+ *
+ * Le voci mostrano quanti esercizi ci sono TENENDO CONTO degli altri filtri
+ * gia' attivi: scegliendo "petto", i numeri accanto agli attrezzi dicono
+ * quanti esercizi per il petto ha ciascun attrezzo. E' l'informazione che
+ * serve per capire dove vale la pena guardare.
+ */
+function apriPannelloFiltro(def, dopo) {
+  // Copia di lavoro: annullando non deve restare niente.
+  const scelti = new Set(filtri[def.chiave]);
+  const etichetta = def.etichetta();
+
+  modal((close) => {
+    const frag = document.createDocumentFragment();
+    const voci = data.facet(def.campo, filtri);
+
+    const lista = el('div', { class: 'spunte' });
+    for (const [valore, quanti] of voci) {
+      const chk = el('input', { type: 'checkbox', class: 'spunta__input' });
+      chk.checked = scelti.has(valore);
+      chk.addEventListener('change', () => {
+        if (chk.checked) scelti.add(valore); else scelti.delete(valore);
+      });
+      lista.append(
+        el('label', { class: `spunta ${quanti === 0 ? 'spunta--vuota' : ''}` }, [
+          chk,
+          el('span', { class: 'spunta__box' }, [icon('check', 14)]),
+          el('span', { class: 'spunta__nome', text: etichetta(valore) }),
+          el('span', { class: 'spunta__n num', text: String(quanti) }),
+        ]),
+      );
+    }
+
+    frag.append(
+      el('h2', { class: 'modal__title', text: def.titolo }),
+      el('p', { class: 'modal__sub', text: 'Puoi sceglierne più di uno.' }),
+      lista,
+      el('div', { class: 'modal__actions' }, [
+        el('button', {
+          class: 'btn btn--ghost', text: 'Azzera',
+          'on:click': () => {
+            filtri[def.chiave] = [];
+            close();
+            dopo();
+          },
+        }),
+        el('button', {
+          class: 'btn btn--primary', text: 'Applica',
+          'on:click': () => {
+            filtri[def.chiave] = [...scelti];
+            close();
+            dopo();
+          },
+        }),
+      ]),
+    );
+    return frag;
+  });
+}
+
+/* --- Esercizi personalizzati ------------------------------------------------ */
+
+/**
+ * Finestra per creare o modificare un esercizio non presente in archivio.
+ *
+ * Zona, attrezzo e muscolo non sono decorazioni: alimentano i filtri e la
+ * distribuzione per zona nelle statistiche. Senza, l'esercizio sarebbe
+ * invisibile in mezzo mondo dell'app.
+ */
+export function modificaEsercizioCustom(esistente, dopo) {
+  const tax = data.taxonomy();
+
+  modal((close) => {
+    const nome = el('input', {
+      class: 'input', type: 'text', value: esistente?.n || '',
+      placeholder: 'es. Pressa orizzontale Technogym',
+    });
+
+    const menu = (voci, valore) => {
+      const sel = el('select', { class: 'select' });
+      for (const [k, testo] of Object.entries(voci)) {
+        sel.append(el('option', { value: k, text: testo }));
+      }
+      sel.value = valore;
+      return sel;
+    };
+
+    const zona = menu(tax.bodyPart, esistente?.b || 'chest');
+    const attrezzo = menu(tax.equipment, esistente?.e || 'leverage machine');
+    const muscolo = menu(tax.target, esistente?.t || 'pectorals');
+    const note = el('textarea', {
+      class: 'textarea', rows: '2',
+      placeholder: 'Note: numero della macchina, regolazioni del sedile…',
+    });
+    note.value = esistente?.note || '';
+
+    const salva = el('button', { class: 'btn btn--primary', text: 'Salva' });
+    salva.addEventListener('click', () => {
+      const n = nome.value.trim();
+      if (!n) { nome.focus(); toast('Serve un nome', 'err'); return; }
+      const id = store.saveCustomExercise({
+        i: esistente?.i, n, b: zona.value, e: attrezzo.value,
+        t: muscolo.value, note: note.value,
+      });
+      close();
+      toast(esistente ? 'Esercizio aggiornato' : 'Esercizio creato', 'ok');
+      dopo?.(id);
+    });
+
+    const frag = document.createDocumentFragment();
+    frag.append(
+      el('h2', { class: 'modal__title', text: esistente ? 'Modifica esercizio' : 'Nuovo esercizio' }),
+      el('p', { class: 'modal__sub' }, [
+        'Per quello che non c\'è in archivio. Comparirà nel catalogo insieme agli altri, ',
+        'e finirà nei backup.',
+      ]),
+      el('label', { class: 'field' }, [el('span', { text: 'Nome' }), nome]),
+      el('div', { class: 'filters' }, [
+        el('label', { class: 'field' }, [el('span', { text: 'Zona del corpo' }), zona]),
+        el('label', { class: 'field' }, [el('span', { text: 'Attrezzo' }), attrezzo]),
+      ]),
+      el('label', { class: 'field' }, [el('span', { text: 'Muscolo principale' }), muscolo]),
+      el('label', { class: 'field' }, [el('span', { text: 'Note (facoltative)' }), note]),
+      el('div', { class: 'modal__actions' }, [
+        el('button', { class: 'btn btn--ghost', text: 'Annulla', 'on:click': close }),
+        salva,
+      ]),
+    );
+    return frag;
+  });
 }
 
 /* --- Progressi personali su un esercizio ---------------------------------- */

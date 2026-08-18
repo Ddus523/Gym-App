@@ -59,6 +59,21 @@ export function icon(name, size = 20) {
   return svg;
 }
 
+/**
+ * Come `parent.append(...)`, ma salta null, undefined e false.
+ *
+ * Serve perche' `Node.append(null)` non ignora il valore: lo converte nella
+ * stringa "null" e te la stampa in pagina. Con i figli condizionali
+ * (`condizione ? nodo : null`) e' una trappola facile da non vedere.
+ */
+export function aggiungi(parent, ...figli) {
+  for (const f of figli.flat(Infinity)) {
+    if (f === null || f === undefined || f === false) continue;
+    parent.append(f);
+  }
+  return parent;
+}
+
 /* --- Notifiche ------------------------------------------------------------ */
 
 export function toast(message, kind = '') {

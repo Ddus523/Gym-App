@@ -1060,3 +1060,88 @@ a { color: inherit; text-decoration: none; }
 /* Quando il banner e' aperto il contenuto scende, invece di finirci sotto. */
 body.con-banner { padding-top: var(--banner-h, 0px); }
 body.con-banner .topbar { top: var(--banner-h, 0px); }
+
+/* --- Segnaposto per gli esercizi senza figura ------------------------------ */
+/* Gli esercizi creati dall'utente non hanno l'illustrazione del catalogo:
+   invece di un riquadro vuoto, l'iniziale su un colore ricavato dal nome. */
+
+.segnaposto {
+  width: 100%; height: 100%;
+  display: grid; place-content: center;
+  background: hsl(var(--tinta, 90) 45% 22%);
+  color: hsl(var(--tinta, 90) 70% 72%);
+  font-weight: 800; font-size: 1.4em;
+  letter-spacing: -.02em;
+}
+.card__media .segnaposto { font-size: 3rem; }
+.detail__media .segnaposto { font-size: 6rem; }
+
+/* --- Barra dei filtri ------------------------------------------------------ */
+
+.filtri-barra {
+  display: flex; gap: 8px; overflow-x: auto;
+  padding: 2px 0 10px; scrollbar-width: none;
+}
+.filtri-barra::-webkit-scrollbar { display: none; }
+
+.filtro-btn {
+  flex: 0 0 auto;
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: var(--tap); padding: 0 14px;
+  border: 1px solid var(--line); border-radius: 999px;
+  background: var(--bg-elev); color: var(--text-dim);
+  font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+}
+.filtro-btn svg { fill: none; stroke: currentColor; stroke-width: 2; transform: rotate(90deg); }
+.filtro-btn:hover { border-color: var(--line); color: var(--text); }
+.filtro-btn.is-attivo {
+  border-color: var(--accent); color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-elev));
+}
+.filtro-btn__n {
+  min-width: 20px; height: 20px; padding: 0 5px;
+  display: grid; place-content: center;
+  border-radius: 999px; background: var(--accent); color: var(--accent-ink);
+  font-size: 11px; font-weight: 750;
+}
+.chip--azzera {
+  background: transparent; border-style: dashed; color: var(--text-faint);
+}
+
+/* --- Elenco a spunte ------------------------------------------------------- */
+
+.spunte {
+  display: grid; gap: 2px;
+  max-height: 46vh; overflow-y: auto;
+  margin: 0 calc(var(--pad) * -0.5);
+  padding: 0 calc(var(--pad) * 0.5);
+}
+.spunta {
+  display: flex; align-items: center; gap: 12px;
+  min-height: var(--tap); padding: 6px 8px;
+  border-radius: var(--r-sm); cursor: pointer;
+}
+.spunta:hover { background: var(--surface); }
+.spunta__input { position: absolute; opacity: 0; width: 0; height: 0; }
+.spunta__box {
+  flex: 0 0 auto; width: 22px; height: 22px;
+  border: 1.5px solid var(--line); border-radius: 6px;
+  display: grid; place-content: center;
+  color: transparent;
+}
+.spunta__box svg { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.spunta__input:checked + .spunta__box {
+  background: var(--accent); border-color: var(--accent); color: var(--accent-ink);
+}
+.spunta__input:focus-visible + .spunta__box { outline: 2px solid var(--accent); outline-offset: 2px; }
+.spunta__nome { flex: 1 1 auto; font-size: 14.5px; }
+.spunta__n { flex: 0 0 auto; font-size: 12.5px; color: var(--text-faint); }
+.spunta--vuota { opacity: .45; }
+
+.row__sub--badge {
+  display: flex; align-items: center; gap: 8px;
+  white-space: normal;
+}
+.row__sub--badge > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.badge-tocca { margin-left: 0; flex: 0 0 auto; }

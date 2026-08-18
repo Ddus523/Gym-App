@@ -16,7 +16,7 @@ import * as modes from '../modes.js';
 import * as tec from '../techniques.js';
 import * as data from '../data.js';
 import * as store from '../store.js';
-import { creditFooter } from './catalog.js';
+import { creditFooter, modificaEsercizioCustom } from './catalog.js';
 
 /* --- Elenco --------------------------------------------------------------- */
 
@@ -97,25 +97,42 @@ function cardGruppoSchede(g) {
   const stato = store.statoGruppo(g.id);
   const prog = prg.normalizza(g.progression);
 
+  const ridisegnaTutto = () => {
+    location.hash = '#/schede';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  };
+
   const lista = el('div', { class: 'gruppo__items' });
-  for (const { routine, ultimo } of stato.schede) {
+  stato.schede.forEach(({ routine, ultimo }, i) => {
     const tocca = stato.prossima && routine.id === stato.prossima.id;
     lista.append(
-      el('a', { class: `row ${tocca ? 'row--prossima' : ''}`, href: `#/schede/${routine.id}` }, [
-        el('div', { class: 'row__main' }, [
-          el('div', { class: 'row__title' }, [
-            routine.name,
+      el('div', { class: `row ${tocca ? 'row--prossima' : ''}` }, [
+        el('a', { class: 'row__main', href: `#/schede/${routine.id}`, style: 'text-decoration:none' }, [
+          el('div', { class: 'row__title', text: routine.name }),
+          // Il distintivo sta sulla riga sotto: nel titolo veniva mangiato
+          // dai puntini di sospensione insieme al nome.
+          el('div', { class: 'row__sub row__sub--badge' }, [
             tocca ? el('span', { class: 'badge-tocca', text: 'tocca a questa' }) : null,
+            el('span', { text: ultimo ? `ultima volta ${fmtRelativeDay(ultimo)}` : 'mai svolta' }),
           ]),
-          el('div', {
-            class: 'row__sub',
-            text: ultimo ? `ultima volta ${fmtRelativeDay(ultimo)}` : 'mai svolta',
-          }),
         ]),
-        el('div', { class: 'row__chev' }, [icon('chev')]),
+        // L'ordine qui non e' estetico: guida anche quale allenamento
+        // viene proposto come prossimo.
+        el('div', { class: 'cluster', style: 'flex-wrap:nowrap;gap:4px' }, [
+          el('button', {
+            class: 'btn btn--ghost btn--sm', 'aria-label': 'Sposta su',
+            disabled: i === 0,
+            'on:click': () => { store.spostaInGruppo(g.id, routine.id, -1); ridisegnaTutto(); },
+          }, ['↑']),
+          el('button', {
+            class: 'btn btn--ghost btn--sm', 'aria-label': 'Sposta giù',
+            disabled: i === stato.schede.length - 1,
+            'on:click': () => { store.spostaInGruppo(g.id, routine.id, 1); ridisegnaTutto(); },
+          }, ['↓']),
+        ]),
       ]),
     );
-  }
+  });
 
   if (!stato.schede.length) {
     lista.append(el('p', { class: 'faint', style: 'padding:4px 6px;font-size:13px' },
@@ -457,6 +474,25 @@ export function renderRoutine(root, id) {
   root.append(
     el('div', { class: 'cluster mt' }, [
       el('a', { class: 'btn btn--ghost', href: '#/esercizi' }, [icon('plus', 16), 'Aggiungi esercizi']),
+      el('button', {
+        class: 'btn btn--ghost',
+        'on:click': () => modificaEsercizioCustom(null, (exId) => {
+          // Appena creato lo metto subito nella scheda: e' il motivo per cui
+          // lo si crea da qui invece che dal catalogo.
+          const ex = data.getExercise(exId);
+          scheda.blocks.push({
+            id: uid(), type: 'single', rounds: 3, restInside: 0, restAfter: 90,
+            items: [{
+              exId, name: data.nome(ex), mediaId: null,
+              mode: modes.modoSuggerito(ex), technique: null, progression: null,
+              sets: 3, reps: '8-12', time: 45, rest: 90,
+            }],
+          });
+          store.saveRoutine(scheda);
+          toast('Esercizio creato e aggiunto', 'ok');
+          ridisegna();
+        }),
+      }, [icon('edit', 16), 'Crea esercizio']),
       singoliDisponibili >= 2
         ? el('button', {
           class: 'btn btn--ghost',
@@ -509,9 +545,7 @@ export function renderRoutine(root, id) {
 function cardSingolo(scheda, b, bi, ridisegna) {
   const item = b.items[0];
   return el('div', { class: 'row', style: 'cursor:default' }, [
-    el('div', { class: 'row__thumb' }, [
-      el('img', { src: data.thumbUrlFor(item.exId, item.mediaId), alt: '', loading: 'lazy', decoding: 'async' }),
-    ]),
+    el('div', { class: 'row__thumb' }, [data.miniatura(item.exId, item.mediaId, item.name)]),
     el('div', { class: 'row__main' }, [
       el('div', { class: 'row__title', text: item.name }),
       el('div', { class: 'row__sub', text: descriviVoce(item) }),
@@ -538,9 +572,7 @@ function cardGruppo(scheda, b, bi, ridisegna) {
     ]),
     el('div', { class: 'gruppo__items' }, b.items.map((item, ii) =>
       el('div', { class: 'row', style: 'cursor:default' }, [
-        el('div', { class: 'row__thumb' }, [
-          el('img', { src: data.thumbUrlFor(item.exId, item.mediaId), alt: '', loading: 'lazy', decoding: 'async' }),
-        ]),
+        el('div', { class: 'row__thumb' }, [data.miniatura(item.exId, item.mediaId, item.name)]),
         el('div', { class: 'row__main' }, [
           el('div', { class: 'row__title', text: data.nomeDi(item.exId, item.name) }),
           el('div', { class: 'row__sub', text: descriviVoce(item, b) }),
