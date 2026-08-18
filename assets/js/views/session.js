@@ -117,9 +117,17 @@ function renderInCorso(root, sessione) {
     testaDurata.textContent = fmtDuration(Date.now() - iniziata.getTime());
   };
 
+  // Settimana del ciclo anche qui: sapere che sei alla terza settimana
+  // cambia come interpreti i carichi che stai per usare.
+  const gruppo = sessione.groupId ? store.getGroup(sessione.groupId) : null;
+  const contesto = gruppo
+    ? `${gruppo.name} · settimana ${(sessione.settimana ?? 0) + 1}`
+    : null;
+
   root.append(
     el('div', { class: 'between page-head' }, [
       el('div', { style: 'min-width:0' }, [
+        contesto ? el('p', { class: 'eyebrow', style: 'margin-bottom:4px', text: contesto }) : null,
         el('h1', { text: sessione.name }),
         el('p', {}, [testaDurata, ' · ', testaVolume]),
       ]),
@@ -255,6 +263,52 @@ function calcolaSuggerimento(sessione, entry) {
   });
 }
 
+/* --- Tendina delle ripetizioni --------------------------------------------- */
+
+const QUANTE_OPZIONI = 16;
+
+/**
+ * Elenco a tendina che parte dall'obiettivo scritto in scheda e sale.
+ *
+ * Non scende sotto l'obiettivo perche' e' quello il bersaglio: se pero' la
+ * serie va peggio del previsto, l'ultima voce apre il campo libero. Senza
+ * quella via d'uscita una giornata storta non sarebbe registrabile.
+ */
+function tendinaRipetizioni(serie, range, onChange) {
+  const partenza = range.min;
+  const sel = el('select', { class: 'setselect', 'aria-label': 'Ripetizioni' });
+
+  const valori = [];
+  for (let v = partenza; v < partenza + QUANTE_OPZIONI; v++) valori.push(v);
+
+  // Se il valore salvato sta fuori dall'elenco (serie andata male, o
+  // scritta a mano), lo aggiungo in cima invece di perderlo.
+  const attuale = parseNum(serie.reps);
+  if (attuale > 0 && !valori.includes(attuale)) valori.unshift(attuale);
+
+  sel.append(el('option', { value: '', text: '—' }));
+  for (const v of valori) sel.append(el('option', { value: String(v), text: String(v) }));
+  sel.append(el('option', { value: '__altro', text: 'altro…' }));
+  sel.value = attuale > 0 ? String(attuale) : '';
+
+  sel.addEventListener('change', () => {
+    if (sel.value === '__altro') {
+      const scritto = window.prompt('Quante ripetizioni?', String(attuale || partenza));
+      const n = parseNum(scritto);
+      serie.reps = n > 0 ? String(n) : '';
+      if (n > 0 && !valori.includes(n)) {
+        sel.insertBefore(el('option', { value: String(n), text: String(n) }), sel.children[1]);
+      }
+      sel.value = serie.reps || '';
+    } else {
+      serie.reps = sel.value;
+    }
+    onChange();
+  });
+
+  return sel;
+}
+
 /* --- Riga di una serie ----------------------------------------------------- */
 
 /**
@@ -262,16 +316,47 @@ function calcolaSuggerimento(sessione, entry) {
  * tecnica. Usata sia dai blocchi singoli sia da quelli a giri, cosi' il
  * comportamento (eredita dalla precedente, avvia il recupero) resta uno solo.
  */
-function rigaSerie({ entry, serie, indice, etichetta, salva, aggiornaTesta, alCompletamento, suggerito }) {
+function rigaSerie({
+  entry, serie, indice, etichetta, salva, aggiornaTesta, alCompletamento,
+  suggerito, suRipropaga,
+}) {
   const campi = modes.modo(entry.mode).campi;
   const riga = el('div', { class: `setrow ${serie.done ? 'is-done' : ''}` });
   const inputs = {};
+  const rangeReps = campi.includes('reps') ? store.rangeRipetizioni(entry.targetReps) : null;
+
+  // Solo la prima serie propaga: e' la cella da cui si parte, e le altre
+  // seguono finche' non le si tocca a mano.
+  const propaga = (campo, valore) => {
+    if (indice !== 0) return;
+    let cambiato = false;
+    entry.sets.forEach((s, i) => {
+      if (i === 0 || s.done || s.tocco) return;
+      if (s[campo] !== valore) { s[campo] = valore; cambiato = true; }
+    });
+    if (cambiato) suRipropaga?.();
+  };
 
   for (const campo of campi) {
-    // Il suggerimento (la volta scorsa, eventualmente con la progressione
-    // applicata) compare come testo grigio: confermando la serie viene
-    // preso, digitando lo si sostituisce.
+    // I campi nascono gia' compilati col lavoro precedente. Il suggerimento
+    // resta come testo grigio solo quando il campo e' vuoto (primo
+    // allenamento su quell'esercizio).
     const sug = suggerito?.[campo];
+
+    // Le ripetizioni vanno a tendina, partendo dall'obiettivo scritto in
+    // scheda e salendo: in palestra si sceglie con un tocco invece di aprire
+    // la tastiera. L'ultima voce apre comunque il campo libero, altrimenti
+    // una serie andata peggio del previsto non sarebbe registrabile.
+    if (campo === 'reps' && rangeReps) {
+      const sel = tendinaRipetizioni(serie, rangeReps, () => {
+        salva();
+        aggiornaTesta();
+        propaga('reps', serie.reps);
+      });
+      inputs[campo] = sel;
+      continue;
+    }
+
     const conf = {
       weight: { ph: sug ? fmtPeso(sug) : '0', dec: true, lbl: 'Peso' },
       reps: { ph: sug ? String(sug) : (entry.targetReps || '0'), dec: false, lbl: 'Ripetizioni' },
@@ -283,9 +368,13 @@ function rigaSerie({ entry, serie, indice, etichetta, salva, aggiornaTesta, alCo
     }, { decimali: conf.dec });
     inp.addEventListener('input', () => {
       serie[campo] = inp.value;
+      // Da questo momento la serie e' "toccata": la propagazione dalla prima
+      // non la sovrascrivera' piu'.
+      if (indice > 0) serie.tocco = true;
       salva();
       aggiornaTesta();
       aggiornaSuggerimentiDrop();
+      propaga(campo, inp.value);
     });
     inputs[campo] = inp;
   }
@@ -402,9 +491,14 @@ function bloccoSingolo(sessione, b, bi, ridisegnaTutto, aggiornaTesta) {
     entry.sets.forEach((serie, i) => {
       const { riga, sotto } = rigaSerie({
         entry, serie, indice: i, etichetta: `serie ${i + 1}`, salva, aggiornaTesta,
-        suggerito,
+        suggerito, suRipropaga: disegna,
         alCompletamento: () => {
-          if (entry.restSec > 0) avviaRecupero(entry.restSec);
+          // Dopo l'ultima serie il recupero e' quello verso il prossimo
+          // esercizio, che di solito e' piu' corto: passare al complementare
+          // non richiede gli stessi tre minuti della panca pesante.
+          const ultima = i === entry.sets.length - 1;
+          const secondi = ultima ? (entry.restNextSec ?? entry.restSec) : entry.restSec;
+          if (secondi > 0) avviaRecupero(secondi, ultima ? 'prossimo esercizio' : '');
         },
       });
       righe.append(riga, sotto);
@@ -463,7 +557,7 @@ function bloccoAGiri(sessione, b, bi, ridisegnaTutto, aggiornaTesta) {
 
         const { riga, sotto } = rigaSerie({
           entry, serie, indice: g, etichetta: `${data.nomeDi(entry.exId, entry.name)} giro ${g + 1}`,
-          salva, aggiornaTesta, suggerito,
+          salva, aggiornaTesta, suggerito, suRipropaga: disegna,
           alCompletamento: () => {
             // Dentro il giro si passa subito all'esercizio dopo: il recupero
             // vero arriva a fine giro. Se il blocco prevede una pausa breve

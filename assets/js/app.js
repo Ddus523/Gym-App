@@ -10,7 +10,7 @@ import { el, toast } from './ui.js';
 import * as data from './data.js';
 import * as store from './store.js';
 import * as audio from './audio.js';
-import { osservaAggiornamenti } from './update.js';
+import { osservaAggiornamenti, mostraNovitaSeNuove } from './update.js';
 import { renderCatalog, renderExercise } from './views/catalog.js';
 import { renderRoutines, renderRoutine } from './views/routines.js';
 import { renderSession, setRerender } from './views/session.js';
@@ -146,6 +146,10 @@ async function avvia() {
   // Registra il service worker e sorveglia le versioni nuove: se ne arriva
   // una, compare il banner con l'invito al backup.
   osservaAggiornamenti();
+
+  // Se la versione e' cambiata dall'ultima visita, il riepilogo delle
+  // novita' compare una volta sola.
+  mostraNovitaSeNuove();
 }
 
 // Se l'utente chiude la pagina con un allenamento aperto, avvisalo: i dati

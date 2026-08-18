@@ -86,6 +86,15 @@ export function renderRoutines(root) {
   root.append(creditFooter());
 }
 
+/** "Forza periodo 1 · settimana 3" per le schede che stanno in un gruppo. */
+function contestoSettimana(scheda) {
+  if (!scheda.groupId) return null;
+  const g = store.getGroup(scheda.groupId);
+  if (!g) return null;
+  const stato = store.statoGruppo(g.id);
+  return `${g.name} · settimana ${stato.settimana + 1}${stato.scarico ? ' (scarico)' : ''}`;
+}
+
 /* --- Gruppo di schede (mesociclo) ------------------------------------------ */
 
 /**
@@ -416,9 +425,12 @@ export function renderRoutine(root, id) {
       el('div', { style: 'min-width:0' }, [
         el('h1', { text: scheda.name }),
         el('p', {
-          text: nEs
-            ? `${plural(nEs, 'esercizio', 'esercizi')} · ${plural(serieTotali(scheda), 'serie', 'serie')}`
-            : 'Ancora vuota',
+          text: [
+            // La settimana del ciclo va vista anche da qui: e' il contesto in
+            // cui stai per allenarti, non un dettaglio del gruppo.
+            contestoSettimana(scheda),
+            nEs ? `${plural(nEs, 'esercizio', 'esercizi')} · ${plural(serieTotali(scheda), 'serie', 'serie')}` : 'Ancora vuota',
+          ].filter(Boolean).join(' · '),
         }),
       ]),
       el('button', {
@@ -804,6 +816,7 @@ function modificaVoce(scheda, bi, ii, dopo) {
     const ripetizioni = el('input', { class: 'input', type: 'text', value: item.reps });
     const durata = numField({ class: 'input', value: String(item.time ?? 45) }, { decimali: false });
     const recupero = numField({ class: 'input', value: String(item.rest ?? 90) }, { decimali: false });
+    const recuperoDopo = numField({ class: 'input', value: String(item.restNext ?? item.rest ?? 90) }, { decimali: false });
 
     const selModo = el('select', { class: 'select' });
     for (const m of Object.values(modes.MODI)) {
@@ -814,13 +827,15 @@ function modificaVoce(scheda, bi, ii, dopo) {
     const campoRip = el('label', { class: 'field' }, [el('span', { text: 'Ripetizioni' }), ripetizioni]);
     const campoDur = el('label', { class: 'field' }, [el('span', { text: 'Secondi' }), durata]);
     const campoSerie = el('label', { class: 'field' }, [el('span', { text: 'Serie' }), serie]);
-    const campoRec = el('label', { class: 'field' }, [el('span', { text: 'Recupero (s)' }), recupero]);
+    const campoRec = el('label', { class: 'field' }, [el('span', { text: 'Recupero tra le serie (s)' }), recupero]);
+    const campoRecDopo = el('label', { class: 'field' }, [el('span', { text: 'Recupero prima del prossimo esercizio (s)' }), recuperoDopo]);
     const spiegaModo = el('p', { class: 'faint', style: 'margin:-6px 0 14px;font-size:12.5px' });
 
     // Dentro un gruppo serie e recupero li detta il blocco: mostrarli qui
     // farebbe credere di poterli cambiare per il singolo esercizio.
     campoSerie.hidden = inGruppo;
     campoRec.hidden = inGruppo;
+    campoRecDopo.hidden = inGruppo;
 
     const aggiornaModo = () => {
       const m = modes.modo(selModo.value);
@@ -915,6 +930,7 @@ function modificaVoce(scheda, bi, ii, dopo) {
       el('label', { class: 'field' }, [el('span', { text: 'Come si misura' }), selModo]),
       spiegaModo,
       el('div', { class: 'filters' }, [campoSerie, campoRip, campoDur, campoRec]),
+      campoRecDopo,
 
       el('p', { class: 'eyebrow', style: 'margin:18px 0 8px', text: 'Progressione' }),
       el('label', { class: 'field' }, [selProg]),
@@ -948,6 +964,7 @@ function modificaVoce(scheda, bi, ii, dopo) {
             if (!inGruppo) {
               item.sets = Math.max(1, parseNum(serie.value) || 1);
               item.rest = Math.max(0, parseNum(recupero.value) || 0);
+              item.restNext = Math.max(0, parseNum(recuperoDopo.value) || 0);
             }
             item.reps = ripetizioni.value.trim() || '8-12';
             item.time = Math.max(1, parseNum(durata.value) || 45);

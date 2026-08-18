@@ -1,0 +1,59 @@
+/*
+ * Novita' delle versioni, scritte per essere lette da chiunque.
+ *
+ * Niente gergo tecnico: chi legge vuole sapere cosa cambia per lui quando
+ * si allena, non quale funzione e' stata riscritta. La prima voce della
+ * lista e' la versione corrente ed e' quella che viene mostrata nel riquadro
+ * dopo un aggiornamento.
+ */
+
+export const VERSIONE = '1.6.0';
+
+export const NOVITA = [
+  {
+    versione: '1.6.0',
+    data: '2026-08-18',
+    titolo: 'Meno cose da scrivere in palestra',
+    voci: [
+      'Le serie partono già compilate con i pesi e le ripetizioni dell\'ultima volta: correggi solo quello che cambia.',
+      'Scrivendo il peso nella prima serie, le altre si riempiono da sole. Restano modificabili una per una.',
+      'Le ripetizioni si scelgono da un elenco che parte dal tuo obiettivo, senza aprire la tastiera.',
+      'Due tempi di recupero per ogni esercizio: uno tra le serie e uno prima di passare al successivo.',
+      'La settimana del ciclo si vede anche aprendo la scheda e durante l\'allenamento.',
+      'Nelle impostazioni trovi il numero di versione e questo riepilogo.',
+    ],
+  },
+  {
+    versione: '1.5.0',
+    data: '2026-08-18',
+    titolo: 'Esercizi tuoi e filtri più liberi',
+    voci: [
+      'Puoi creare esercizi che nel catalogo non ci sono, dal catalogo stesso o mentre componi una scheda.',
+      'I filtri accettano più scelte insieme: per esempio manubri e cavi contemporaneamente.',
+      'Dentro un gruppo puoi spostare gli allenamenti su e giù, e l\'ordine decide quale ti viene proposto.',
+    ],
+  },
+  {
+    versione: '1.4.0',
+    data: '2026-08-18',
+    titolo: 'Periodizzazione',
+    voci: [
+      'I gruppi raccolgono gli allenamenti di un periodo e ti dicono a che settimana sei.',
+      'Il carico sale da solo secondo la progressione che scegli, arrotondato ai dischi che esistono davvero.',
+      'La settimana di scarico riduce serie e carichi di quanto decidi tu.',
+      'Il timer avvisa con un bip negli ultimi secondi, e scegli tu da quanti.',
+    ],
+  },
+  {
+    versione: '1.3.0',
+    data: '2026-08-17',
+    titolo: 'Tecniche di intensità',
+    voci: [
+      'Superserie, triset e circuiti: gli esercizi si legano e si registrano giro per giro.',
+      'Drop set, rest-pause e cluster aprono le righe per i cali e le riprese.',
+      'I nomi degli esercizi sono in italiano, ma la ricerca funziona anche in inglese.',
+    ],
+  },
+];
+
+export const novitaDi = (v) => NOVITA.find((n) => n.versione === v) || NOVITA[0];

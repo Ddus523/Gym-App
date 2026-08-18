@@ -16,6 +16,7 @@
 
 import { el, icon, toast } from './ui.js';
 import * as store from './store.js';
+import { VERSIONE, NOVITA, novitaDi } from './changelog.js';
 
 let bannerAperto = false;
 
@@ -233,6 +234,75 @@ const guida = (nome, passi) => el('div', { class: 'guide__box' }, [
   el('h4', { text: nome }),
   el('ol', {}, passi.map((p) => el('li', { text: p }))),
 ]);
+
+/* --- Riquadro delle novita' ------------------------------------------------ */
+
+const CHIAVE_VISTA = 'palestra.versioneVista';
+
+/**
+ * Mostra le novita' una volta sola, quando la versione cambia.
+ *
+ * Al primissimo avvio non mostra niente: chi apre l'app per la prima volta
+ * non ha bisogno di sapere cosa e' cambiato rispetto a un passato che non ha
+ * vissuto. Segna solo la versione come vista.
+ */
+export function mostraNovitaSeNuove() {
+  let vista = null;
+  try { vista = localStorage.getItem(CHIAVE_VISTA); } catch { return; }
+
+  if (vista === VERSIONE) return;
+  try { localStorage.setItem(CHIAVE_VISTA, VERSIONE); } catch { /* niente */ }
+  if (!vista) return;   // prima installazione
+
+  mostraNovita(novitaDi(VERSIONE));
+}
+
+/** Riquadro con le novita' di una versione. */
+export function mostraNovita(voce) {
+  const overlay = el('div', { class: 'update-overlay' });
+  const chiudi = () => { overlay.remove(); document.body.style.overflow = ''; };
+
+  overlay.append(
+    el('div', { class: 'update-modal' }, [
+      el('p', { class: 'eyebrow', text: `Versione ${voce.versione}` }),
+      el('h2', { text: voce.titolo }),
+      el('ul', { class: 'novita' }, voce.voci.map((t) => el('li', { text: t }))),
+      el('button', {
+        class: 'btn btn--primary btn--block', text: 'Ho capito', 'on:click': chiudi,
+      }),
+      el('button', {
+        class: 'btn btn--ghost btn--block', style: 'margin-top:10px',
+        text: 'Vedi le versioni precedenti',
+        'on:click': () => { chiudi(); mostraStorico(); },
+      }),
+    ]),
+  );
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) chiudi(); });
+  document.body.append(overlay);
+  document.body.style.overflow = 'hidden';
+}
+
+/** Elenco completo, per chi vuole ripercorrere cosa e' cambiato nel tempo. */
+export function mostraStorico() {
+  const overlay = el('div', { class: 'update-overlay' });
+  const chiudi = () => { overlay.remove(); document.body.style.overflow = ''; };
+
+  overlay.append(
+    el('div', { class: 'update-modal' }, [
+      el('h2', { text: 'Cosa è cambiato' }),
+      ...NOVITA.map((n) => el('div', { class: 'novita-blocco' }, [
+        el('p', { class: 'eyebrow', text: `${n.versione} · ${n.titolo}` }),
+        el('ul', { class: 'novita' }, n.voci.map((t) => el('li', { text: t }))),
+      ])),
+      el('button', {
+        class: 'btn btn--primary btn--block', text: 'Chiudi', 'on:click': chiudi,
+      }),
+    ]),
+  );
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) chiudi(); });
+  document.body.append(overlay);
+  document.body.style.overflow = 'hidden';
+}
 
 /* --- Uso manuale dalle impostazioni ---------------------------------------- */
 

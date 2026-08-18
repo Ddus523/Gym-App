@@ -12,7 +12,8 @@ import {
 } from '../ui.js';
 import * as store from '../store.js';
 import * as audio from '../audio.js';
-import { apriAiutoAggiornamento } from '../update.js';
+import { apriAiutoAggiornamento, mostraStorico } from '../update.js';
+import { VERSIONE } from '../changelog.js';
 import { creditFooter } from './catalog.js';
 
 export function renderSettings(root) {
@@ -194,9 +195,15 @@ export function renderSettings(root) {
         ]),
         // Se il sito resta bloccato su una versione vecchia, il banner non
         // basta: serve un modo per arrivare alla pulizia forzata a mano.
-        el('button', {
-          class: 'btn btn--sm', 'on:click': apriAiutoAggiornamento,
-        }, ['Il sito non si aggiorna?']),
+        el('p', { class: 'faint', style: 'margin:0 0 12px;font-size:13px' }, [
+          'Versione installata: ', el('b', { text: VERSIONE }),
+        ]),
+        el('div', { class: 'cluster' }, [
+          el('button', { class: 'btn btn--sm', 'on:click': mostraStorico },
+            ['Cosa è cambiato']),
+          el('button', { class: 'btn btn--sm', 'on:click': apriAiutoAggiornamento },
+            ['Il sito non si aggiorna?']),
+        ]),
       ]),
     ]),
     creditFooter(),

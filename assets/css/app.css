@@ -1145,3 +1145,40 @@ body.con-banner .topbar { top: var(--banner-h, 0px); }
 }
 .row__sub--badge > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .badge-tocca { margin-left: 0; flex: 0 0 auto; }
+
+/* --- Tendina delle ripetizioni -------------------------------------------- */
+/* Sostituisce il campo numerico dove c'e' un obiettivo: in palestra si sceglie
+   con un tocco invece di aprire la tastiera. */
+
+.setselect {
+  width: 100%; min-height: 40px;
+  padding: 0 26px 0 10px;
+  text-align: center; text-align-last: center;
+  background: var(--bg-elev);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--text);
+  font-variant-numeric: tabular-nums; font-weight: 600; font-size: 15px;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23667085' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 6px center;
+  background-size: 14px;
+}
+.setselect:focus { outline: none; border-color: var(--accent); }
+.setrow.is-done .setselect {
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--line));
+}
+
+/* --- Elenco delle novita' -------------------------------------------------- */
+
+.novita { margin: 0 0 18px; padding-left: 20px; }
+.novita li {
+  font-size: 14px; line-height: 1.65; color: var(--text-dim);
+  margin-bottom: 8px;
+}
+.novita-blocco {
+  padding-bottom: 6px; margin-bottom: 10px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.novita-blocco:last-of-type { border-bottom: 0; }

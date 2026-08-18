@@ -12,14 +12,17 @@ import { MODO_DEFAULT, modo, volumeSerie, secondiSerie } from './modes.js';
 import { aGiri, quanteSottoRighe, ereditaPeso, escludiDalVolume } from './techniques.js';
 import {
   PROGRESSIONE_DEFAULT, normalizza as normProg, settimanaCorrente, eScarico,
-  scattiMaturati,
+  scattiMaturati, suggerisci,
 } from './progression.js';
+// data.js non importa nulla, quindi questa dipendenza non crea cicli: gli
+// esercizi personalizzati ci arrivano da app.js, non da qui.
+import { getExercise } from './data.js';
 
 // La chiave resta 'palestra.v1': identifica il deposito, non lo schema.
 // La versione dello schema sta dentro, in `v`, cosi' i dati gia' salvati
 // vengono migrati invece di risultare invisibili sotto una chiave nuova.
 const KEY = 'palestra.v1';
-const SCHEMA = 5;
+const SCHEMA = 6;
 
 const vuoto = () => ({
   v: SCHEMA,
@@ -72,6 +75,11 @@ function migra(data) {
 
   const voceScheda = (item) => ({
     ...item,
+    // v6: due recuperi distinti. Prima ce n'era uno solo, che partiva anche
+    // dopo l'ultima serie: per non cambiare il comportamento di chi ha gia'
+    // delle schede, il recupero verso il prossimo esercizio eredita quel
+    // valore invece di azzerarsi.
+    restNext: item.restNext ?? item.rest ?? 90,
     mode: item.mode || MODO_DEFAULT,
     time: item.time ?? 45,
     technique: item.technique || null,
@@ -521,12 +529,36 @@ export function deleteRoutine(id) {
 export const getActive = () => state.active;
 
 /** Serie vuota, con le sotto-righe richieste dall'eventuale tecnica. */
-export function serieVuota(technique) {
+export function serieVuota(technique, iniziali = null) {
   return {
-    weight: '', reps: '', seconds: '', done: false,
+    weight: iniziali?.weight != null ? String(iniziali.weight) : '',
+    reps: iniziali?.reps != null ? String(iniziali.reps) : '',
+    seconds: iniziali?.seconds != null ? String(iniziali.seconds) : '',
+    done: false,
     extra: Array.from({ length: quanteSottoRighe(technique) },
       () => ({ weight: '', reps: '' })),
   };
+}
+
+/**
+ * Valori con cui nascono le serie: l'ultima esecuzione, con la progressione
+ * gia' applicata. Null se non c'e' storico — al primo allenamento non c'e'
+ * niente da proporre e i campi restano vuoti.
+ */
+const equipaggiamentoDi = (exId) => getExercise(exId)?.e || '';
+
+function suggerimentoIniziale(item, routine) {
+  const prec = ultimaEsecuzione(item.exId, routine?.id || null);
+  if (!prec) return null;
+  const gruppo = routine?.groupId ? getGroup(routine.groupId) : null;
+  const s = suggerisci({
+    precedente: prec,
+    prog: normProg(item.progression || gruppo?.progression),
+    equipment: equipaggiamentoDi(item.exId),
+    mode: item.mode || MODO_DEFAULT,
+    repRange: rangeRipetizioni(item.reps),
+  });
+  return { weight: s.weight, reps: s.reps, seconds: s.seconds };
 }
 
 /** Avvia una sessione. `routine` puo' essere null per un allenamento libero. */
@@ -568,6 +600,7 @@ export function startSession(routine = null) {
           name: item.name,
           mediaId: item.mediaId,
           restSec: item.rest ?? state.settings.restDefault,
+          restNextSec: item.restNext ?? item.rest ?? state.settings.restDefault,
           mode: item.mode || MODO_DEFAULT,
           technique: item.technique || null,
           // Progressione: quella dell'esercizio se c'e', altrimenti quella
@@ -579,10 +612,15 @@ export function startSession(routine = null) {
           targetReps: item.reps || '',
           targetTime: item.time ?? null,
           scatti,
-          sets: Array.from(
-            { length: giri ?? serieDopoScarico(Math.max(1, item.sets || 3)) },
-            () => serieVuota(item.technique),
-          ),
+          // Le serie nascono gia' compilate con quello che hai fatto l'ultima
+          // volta, progressione compresa: in palestra si corregge solo cio'
+          // che cambia invece di riscrivere tutto da capo.
+          sets: (() => {
+            const quante = giri ?? serieDopoScarico(Math.max(1, item.sets || 3));
+            const iniziali = suggerimentoIniziale(item, routine);
+            return Array.from({ length: quante },
+              () => serieVuota(item.technique, iniziali));
+          })(),
         })),
       };
     }),
