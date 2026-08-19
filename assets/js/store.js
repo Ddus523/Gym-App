@@ -110,13 +110,26 @@ function migra(data) {
     }));
   };
 
+  const idGruppiEsistenti = new Set(
+    (Array.isArray(data.groups) ? data.groups : []).map((g) => g.id).filter(Boolean),
+  );
+
   const routines = (Array.isArray(data.routines) ? data.routines : []).map((r) => {
     const blocks = aBlocchi(r);
+    // Un riferimento a un gruppo che non esiste piu' va sciolto qui. Le
+    // versioni fra la 1.4 e la 1.5 importavano le schede ma non i gruppi:
+    // le schede restavano con un groupId orfano e sparivano dall'elenco,
+    // perche' non erano "senza gruppo" e non c'era nessun gruppo a
+    // contenerle. Una scheda non deve mai poter diventare invisibile.
+    const gruppoValido = r.groupId && idGruppiEsistenti.has(r.groupId);
+    // Se ho sciolto un riferimento rotto, lo stato va riscritto: altrimenti
+    // resterebbe sporco su disco e la sanatoria si ripeterebbe a ogni avvio.
+    if (r.groupId && !gruppoValido) daConsolidare = true;
     const copia = {
       ...r,
       archived: r.archived === true,
       // v4: una scheda puo' appartenere a un gruppo (un mesociclo).
-      groupId: r.groupId || null,
+      groupId: gruppoValido ? r.groupId : null,
       blocks,
     };
     delete copia.items;   // la lista piatta non serve piu'
@@ -267,8 +280,19 @@ export function spostaInGruppo(groupId, routineId, delta) {
   salva();
 }
 
-export const getUngroupedRoutines = () =>
-  state.routines.filter((r) => !r.groupId && !r.archived);
+/**
+ * Schede fuori dai gruppi.
+ *
+ * Comprende anche le orfane, cioe' quelle che puntano a un gruppo non piu'
+ * esistente: la migrazione le sana all'avvio, ma se un gruppo viene tolto
+ * mentre l'app e' aperta questa rete impedisce che spariscano dalla vista.
+ */
+export const getUngroupedRoutines = () => {
+  const esistenti = new Set(state.groups.map((g) => g.id));
+  return state.routines.filter(
+    (r) => !r.archived && (!r.groupId || !esistenti.has(r.groupId)),
+  );
+};
 
 /** Fa ripartire il conteggio delle settimane da oggi. */
 export function riavviaCiclo(groupId) {

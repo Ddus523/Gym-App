@@ -7,9 +7,18 @@
  * dopo un aggiornamento.
  */
 
-export const VERSIONE = '1.6.0';
+export const VERSIONE = '1.6.1';
 
 export const NOVITA = [
+  {
+    versione: '1.6.1',
+    data: '2026-08-19',
+    titolo: 'Le schede importate non spariscono più',
+    voci: [
+      'Importando un backup su un altro dispositivo, le schede dentro un gruppo ora si vedono anche nella sezione Schede e non solo in Allena.',
+      'Se una scheda punta a un gruppo che non esiste più, viene rimessa fra quelle senza gruppo invece di diventare invisibile.',
+    ],
+  },
   {
     versione: '1.6.0',
     data: '2026-08-18',
