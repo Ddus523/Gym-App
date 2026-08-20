@@ -11,7 +11,7 @@
  * ritocca una riga invece di rifare le catture.
  */
 
-import { el, icon } from './ui.js';
+import { el, icon, bloccaScorrimento, sbloccaScorrimento } from './ui.js';
 
 const CHIAVE_VISTA = 'palestra.guidaVista';
 
@@ -182,7 +182,7 @@ export function mostraGuida() {
   const overlay = el('div', { class: 'guida' });
   const chiudi = () => {
     overlay.remove();
-    document.body.style.overflow = '';
+    sbloccaScorrimento();
     try { localStorage.setItem(CHIAVE_VISTA, '1'); } catch { /* niente */ }
   };
 
@@ -239,7 +239,7 @@ export function mostraGuida() {
 
   disegna();
   document.body.append(overlay);
-  document.body.style.overflow = 'hidden';
+  bloccaScorrimento();
 }
 
 /**

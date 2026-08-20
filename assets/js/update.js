@@ -14,7 +14,7 @@
  * manuale dal browser, quella si' che puo' portarsi via tutto.
  */
 
-import { el, icon, toast } from './ui.js';
+import { el, icon, toast, bloccaScorrimento, sbloccaScorrimento } from './ui.js';
 import * as store from './store.js';
 import { VERSIONE, NOVITA, novitaDi } from './changelog.js';
 
@@ -143,7 +143,7 @@ export function mostraBanner(nuovoWorker) {
 
 function mostraAiuto() {
   const overlay = el('div', { class: 'update-overlay' });
-  const chiudi = () => { overlay.remove(); document.body.style.overflow = ''; };
+  const chiudi = () => { overlay.remove(); sbloccaScorrimento(); };
 
   const forza = el('button', { class: 'btn btn--primary btn--block' },
     ['Forza aggiornamento completo']);
@@ -227,7 +227,7 @@ function mostraAiuto() {
 
   overlay.addEventListener('click', (e) => { if (e.target === overlay) chiudi(); });
   document.body.append(overlay);
-  document.body.style.overflow = 'hidden';
+  bloccaScorrimento();
 }
 
 const guida = (nome, passi) => el('div', { class: 'guide__box' }, [
@@ -260,7 +260,7 @@ export function mostraNovitaSeNuove() {
 /** Riquadro con le novita' di una versione. */
 export function mostraNovita(voce) {
   const overlay = el('div', { class: 'update-overlay' });
-  const chiudi = () => { overlay.remove(); document.body.style.overflow = ''; };
+  const chiudi = () => { overlay.remove(); sbloccaScorrimento(); };
 
   overlay.append(
     el('div', { class: 'update-modal' }, [
@@ -279,13 +279,13 @@ export function mostraNovita(voce) {
   );
   overlay.addEventListener('click', (e) => { if (e.target === overlay) chiudi(); });
   document.body.append(overlay);
-  document.body.style.overflow = 'hidden';
+  bloccaScorrimento();
 }
 
 /** Elenco completo, per chi vuole ripercorrere cosa e' cambiato nel tempo. */
 export function mostraStorico() {
   const overlay = el('div', { class: 'update-overlay' });
-  const chiudi = () => { overlay.remove(); document.body.style.overflow = ''; };
+  const chiudi = () => { overlay.remove(); sbloccaScorrimento(); };
 
   overlay.append(
     el('div', { class: 'update-modal' }, [
@@ -301,7 +301,7 @@ export function mostraStorico() {
   );
   overlay.addEventListener('click', (e) => { if (e.target === overlay) chiudi(); });
   document.body.append(overlay);
-  document.body.style.overflow = 'hidden';
+  bloccaScorrimento();
 }
 
 /* --- Uso manuale dalle impostazioni ---------------------------------------- */

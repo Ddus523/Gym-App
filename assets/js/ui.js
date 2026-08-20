@@ -92,6 +92,28 @@ export function toast(message, kind = '') {
 
 let closeCurrentModal = null;
 
+/*
+ * Blocco dello scorrimento a contatore.
+ *
+ * Piu' pannelli possono sovrapporsi (guida, novita', conferme). Con un
+ * semplice `overflow = 'hidden'` chi chiude per primo sbloccherebbe la
+ * pagina sotto quello ancora aperto, e chi va in errore lascerebbe la
+ * pagina bloccata per sempre: e' cosi' che una schermata sembra
+ * "congelata". Col contatore lo scorrimento torna solo quando l'ultimo
+ * pannello e' stato chiuso.
+ */
+let bloccoScorrimento = 0;
+
+export function bloccaScorrimento() {
+  bloccoScorrimento += 1;
+  document.body.style.overflow = 'hidden';
+}
+
+export function sbloccaScorrimento() {
+  bloccoScorrimento = Math.max(0, bloccoScorrimento - 1);
+  if (bloccoScorrimento === 0) document.body.style.overflow = '';
+}
+
 /**
  * Apre una modale. `build(close)` riceve la funzione di chiusura e restituisce
  * il contenuto. Ritorna la funzione di chiusura.
@@ -104,9 +126,12 @@ export function modal(build) {
   const scrim = el('div', { class: 'modal__scrim' });
   const box = el('div', { class: 'modal__box' });
 
+  let chiusa = false;
   const close = () => {
+    if (chiusa) return;
+    chiusa = true;
     document.removeEventListener('keydown', onKey);
-    document.body.style.overflow = '';
+    sbloccaScorrimento();
     wrap.remove();
     if (closeCurrentModal === close) closeCurrentModal = null;
   };
@@ -114,11 +139,18 @@ export function modal(build) {
 
   scrim.addEventListener('click', close);
   document.addEventListener('keydown', onKey);
-  document.body.style.overflow = 'hidden';
+  bloccaScorrimento();
 
-  box.append(build(close));
-  wrap.append(scrim, box);
-  root.append(wrap);
+  // Se costruire il contenuto va storto, la pagina non deve restare
+  // bloccata: meglio nessuna finestra che una schermata morta.
+  try {
+    box.append(build(close));
+    wrap.append(scrim, box);
+    root.append(wrap);
+  } catch (err) {
+    close();
+    throw err;
+  }
   closeCurrentModal = close;
 
   // Porta il focus dentro la modale per tastiera e screen reader.

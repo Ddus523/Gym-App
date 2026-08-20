@@ -7,9 +7,19 @@
  * dopo un aggiornamento.
  */
 
-export const VERSIONE = '1.7.0';
+export const VERSIONE = '1.7.1';
 
 export const NOVITA = [
+  {
+    versione: '1.7.1',
+    data: '2026-08-19',
+    titolo: 'Correzioni nelle impostazioni',
+    voci: [
+      'Risolto il blocco su telefono: toccando «Cancella tutti i dati» la richiesta di conferma poteva finire sotto la barra del browser, lasciando la schermata ferma e i dati intatti.',
+      'Nelle impostazioni c\'è il tasto Indietro: prima si poteva uscire solo toccando una delle sezioni in basso.',
+      'Tutte le finestre di conferma ora si adattano allo spazio davvero visibile dello schermo.',
+    ],
+  },
   {
     versione: '1.7.0',
     data: '2026-08-19',

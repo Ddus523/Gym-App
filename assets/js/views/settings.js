@@ -21,7 +21,19 @@ export function renderSettings(root) {
   const stato = store.getState();
   const impostazioni = store.getSettings();
 
+  // Le impostazioni si aprono dall'ingranaggio e non hanno una linguetta in
+  // basso che le rappresenti: senza questo si resta senza una via d'uscita
+  // ovvia. Torna dove eri, o agli esercizi se sei arrivato da fuori.
+  const indietro = el('button', { class: 'backlink', type: 'button' }, [
+    icon('back', 16), 'Indietro',
+  ]);
+  indietro.addEventListener('click', () => {
+    if (history.length > 1) history.back();
+    else location.hash = '#/esercizi';
+  });
+
   root.append(
+    indietro,
     el('div', { class: 'page-head' }, [
       el('h1', { text: 'Impostazioni' }),
       el('p', { text: 'Backup, preferenze e gestione dei dati' }),
