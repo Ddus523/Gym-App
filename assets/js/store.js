@@ -265,6 +265,43 @@ export function getRoutinesOfGroup(groupId) {
 }
 
 /** Sposta una scheda su (-1) o giu' (+1) dentro il suo gruppo. */
+/**
+ * Sposta una scheda da una posizione all'altra dentro il gruppo.
+ * Usato dal trascinamento, che ragiona per posizioni e non per passi.
+ */
+export function riordinaGruppo(groupId, da, a) {
+  const g = getGroup(groupId);
+  if (!g) return;
+  const ids = getRoutinesOfGroup(groupId).map((r) => r.id);
+  if (da < 0 || a < 0 || da >= ids.length || a >= ids.length || da === a) return;
+  const [spostato] = ids.splice(da, 1);
+  ids.splice(a, 0, spostato);
+  g.order = ids;
+  g.updatedAt = new Date().toISOString();
+  salva();
+}
+
+/** Sposta un blocco dentro una scheda, da una posizione all'altra. */
+export function riordinaBlocchi(routineId, da, a) {
+  const r = getRoutine(routineId);
+  if (!r || !Array.isArray(r.blocks)) return;
+  if (da < 0 || a < 0 || da >= r.blocks.length || a >= r.blocks.length || da === a) return;
+  const [spostato] = r.blocks.splice(da, 1);
+  r.blocks.splice(a, 0, spostato);
+  salva();
+}
+
+/** Sposta un esercizio dentro un blocco a giri (superserie, circuito). */
+export function riordinaDentroBlocco(routineId, bi, da, a) {
+  const r = getRoutine(routineId);
+  const b = r?.blocks?.[bi];
+  if (!b || !Array.isArray(b.items)) return;
+  if (da < 0 || a < 0 || da >= b.items.length || a >= b.items.length || da === a) return;
+  const [spostato] = b.items.splice(da, 1);
+  b.items.splice(a, 0, spostato);
+  salva();
+}
+
 export function spostaInGruppo(groupId, routineId, delta) {
   const g = getGroup(groupId);
   if (!g) return;

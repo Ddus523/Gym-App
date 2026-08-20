@@ -12,6 +12,7 @@ import {
   plural, numField, parseNum, uid, fmtDate, fmtRelativeDay,
 } from '../ui.js';
 import * as prg from '../progression.js';
+import { rendiOrdinabile, maniglia } from '../dnd.js';
 import * as modes from '../modes.js';
 import * as tec from '../techniques.js';
 import * as data from '../data.js';
@@ -115,7 +116,8 @@ function cardGruppoSchede(g) {
   stato.schede.forEach(({ routine, ultimo }, i) => {
     const tocca = stato.prossima && routine.id === stato.prossima.id;
     lista.append(
-      el('div', { class: `row ${tocca ? 'row--prossima' : ''}` }, [
+      el('div', { class: `row ${tocca ? 'row--prossima' : ''}`, dataset: { id: routine.id } }, [
+        maniglia(),
         el('a', { class: 'row__main', href: `#/schede/${routine.id}`, style: 'text-decoration:none' }, [
           el('div', { class: 'row__title', text: routine.name }),
           // Il distintivo sta sulla riga sotto: nel titolo veniva mangiato
@@ -146,6 +148,13 @@ function cardGruppoSchede(g) {
   if (!stato.schede.length) {
     lista.append(el('p', { class: 'faint', style: 'padding:4px 6px;font-size:13px' },
       ['Nessuna scheda in questo gruppo. Aprine una e assegnala qui.']));
+  } else {
+    // Le frecce restano: il trascinamento e' comodo ma non e' l'unico modo,
+    // e con le dita imprecise o con la tastiera servono ancora.
+    rendiOrdinabile(lista, {
+      selettore: '.row',
+      onRiordina: (da, a) => { store.riordinaGruppo(g.id, da, a); ridisegnaTutto(); },
+    });
   }
 
   return el('div', { class: `gruppo ${stato.scarico ? 'gruppo--scarico' : ''}` }, [
@@ -459,12 +468,19 @@ export function renderRoutine(root, id) {
   const lista = el('div', { class: 'list mt' });
 
   scheda.blocks.forEach((b, bi) => {
-    lista.append(
-      tec.aGiri(b.type)
-        ? cardGruppo(scheda, b, bi, ridisegna)
-        : cardSingolo(scheda, b, bi, ridisegna),
-    );
+    const card = tec.aGiri(b.type)
+      ? cardGruppo(scheda, b, bi, ridisegna)
+      : cardSingolo(scheda, b, bi, ridisegna);
+    card.classList.add('dnd-blocco');
+    lista.append(card);
   });
+
+  if (scheda.blocks.length > 1) {
+    rendiOrdinabile(lista, {
+      selettore: '.dnd-blocco',
+      onRiordina: (da, a) => { store.riordinaBlocchi(id, da, a); ridisegna(); },
+    });
+  }
 
   if (!scheda.blocks.length) {
     lista.append(
@@ -557,6 +573,7 @@ export function renderRoutine(root, id) {
 function cardSingolo(scheda, b, bi, ridisegna) {
   const item = b.items[0];
   return el('div', { class: 'row', style: 'cursor:default' }, [
+    maniglia(),
     el('div', { class: 'row__thumb' }, [data.miniatura(item.exId, item.mediaId, item.name)]),
     el('div', { class: 'row__main' }, [
       el('div', { class: 'row__title', text: item.name }),
@@ -582,19 +599,34 @@ function cardGruppo(scheda, b, bi, ridisegna) {
         ...frecce(scheda, bi, ridisegna),
       ]),
     ]),
-    el('div', { class: 'gruppo__items' }, b.items.map((item, ii) =>
-      el('div', { class: 'row', style: 'cursor:default' }, [
-        el('div', { class: 'row__thumb' }, [data.miniatura(item.exId, item.mediaId, item.name)]),
-        el('div', { class: 'row__main' }, [
-          el('div', { class: 'row__title', text: data.nomeDi(item.exId, item.name) }),
-          el('div', { class: 'row__sub', text: descriviVoce(item, b) }),
+    // L'ordine dentro un gruppo decide la sequenza di esecuzione a ogni
+    // giro, quindi anche qui si trascina.
+    (() => {
+      const dentro = el('div', { class: 'gruppo__items' }, b.items.map((item, ii) =>
+        el('div', { class: 'row', style: 'cursor:default' }, [
+          maniglia(),
+          el('div', { class: 'row__thumb' }, [data.miniatura(item.exId, item.mediaId, item.name)]),
+          el('div', { class: 'row__main' }, [
+            el('div', { class: 'row__title', text: data.nomeDi(item.exId, item.name) }),
+            el('div', { class: 'row__sub', text: descriviVoce(item, b) }),
+          ]),
+          el('button', {
+            class: 'btn btn--ghost btn--sm', 'aria-label': 'Modifica',
+            'on:click': () => modificaVoce(scheda, bi, ii, ridisegna),
+          }, [icon('edit', 15)]),
         ]),
-        el('button', {
-          class: 'btn btn--ghost btn--sm', 'aria-label': 'Modifica',
-          'on:click': () => modificaVoce(scheda, bi, ii, ridisegna),
-        }, [icon('edit', 15)]),
-      ]),
-    )),
+      ));
+      if (b.items.length > 1) {
+        rendiOrdinabile(dentro, {
+          selettore: '.row',
+          onRiordina: (da, a) => {
+            store.riordinaDentroBlocco(scheda.id, bi, da, a);
+            ridisegna();
+          },
+        });
+      }
+      return dentro;
+    })(),
     el('button', {
       class: 'gruppo__sciogli', type: 'button',
       'on:click': () => {

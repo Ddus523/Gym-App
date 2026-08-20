@@ -14,6 +14,7 @@ import * as store from '../store.js';
 import * as audio from '../audio.js';
 import { apriAiutoAggiornamento, mostraStorico } from '../update.js';
 import { VERSIONE } from '../changelog.js';
+import { mostraGuida } from '../guida.js';
 import { creditFooter } from './catalog.js';
 
 export function renderSettings(root) {
@@ -199,6 +200,8 @@ export function renderSettings(root) {
           'Versione installata: ', el('b', { text: VERSIONE }),
         ]),
         el('div', { class: 'cluster' }, [
+          el('button', { class: 'btn btn--sm', 'on:click': mostraGuida },
+            ['Rivedi la guida']),
           el('button', { class: 'btn btn--sm', 'on:click': mostraStorico },
             ['Cosa è cambiato']),
           el('button', { class: 'btn btn--sm', 'on:click': apriAiutoAggiornamento },

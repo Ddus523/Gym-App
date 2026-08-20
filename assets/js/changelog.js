@@ -7,9 +7,19 @@
  * dopo un aggiornamento.
  */
 
-export const VERSIONE = '1.6.1';
+export const VERSIONE = '1.7.0';
 
 export const NOVITA = [
+  {
+    versione: '1.7.0',
+    data: '2026-08-19',
+    titolo: 'Guida iniziale e riordino col dito',
+    voci: [
+      'Chi apre l\'app per la prima volta trova una guida che spiega le sezioni, come creare una scheda, i gruppi, il timer e i backup. Si può saltare, e si rivede quando vuoi dalle impostazioni.',
+      'Puoi riordinare trascinando: tieni premuto su una riga oppure usa la maniglia a sinistra. Funziona con gli allenamenti dentro un gruppo, con gli esercizi di una scheda e con quelli dentro una superserie.',
+      'Le frecce su e giù restano dove erano, per chi le preferisce.',
+    ],
+  },
   {
     versione: '1.6.1',
     data: '2026-08-19',

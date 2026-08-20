@@ -1182,3 +1182,219 @@ body.con-banner .topbar { top: var(--banner-h, 0px); }
   border-bottom: 1px solid var(--line-soft);
 }
 .novita-blocco:last-of-type { border-bottom: 0; }
+
+/* --- Trascinamento per riordinare ------------------------------------------ */
+
+.dnd-maniglia {
+  flex: 0 0 auto;
+  width: 34px; height: 38px;
+  display: grid; place-content: center;
+  color: var(--text-faint);
+  cursor: grab;
+  /* Senza questo il dito scorrerebbe la pagina invece di trascinare. */
+  touch-action: none;
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none;
+}
+.dnd-maniglia svg {
+  width: 20px; height: 20px;
+  fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round;
+}
+.dnd-maniglia:active { cursor: grabbing; color: var(--accent); }
+
+/* La riga che si sta trascinando: staccata dal resto e sopra tutto. */
+.dnd-attiva {
+  position: relative; z-index: 30;
+  box-shadow: 0 12px 28px -8px rgba(0,0,0,.75);
+  border-color: var(--accent) !important;
+  opacity: .96;
+  transition: none;
+}
+
+/* Durante il trascinamento niente selezione di testo e niente menu lunghi. */
+body.dnd-in-corso {
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none;
+  cursor: grabbing;
+}
+body.dnd-in-corso .row,
+body.dnd-in-corso .gruppo__items > * { transition: transform .12s ease; }
+body.dnd-in-corso .dnd-attiva { transition: none; }
+
+/* --- Guida introduttiva ---------------------------------------------------- */
+
+.guida {
+  position: fixed; inset: 0; z-index: 95;
+  display: flex; align-items: center; justify-content: center;
+  padding: var(--pad);
+  background: var(--bg);
+}
+.guida-box {
+  position: relative;
+  width: 100%; max-width: 460px;
+  max-height: 92vh; display: flex; flex-direction: column;
+  padding: calc(var(--safe-t) + 14px) 0 calc(var(--safe-b) + 4px);
+}
+.guida-salta {
+  position: absolute; top: calc(var(--safe-t) + 6px); right: 0;
+  border: 0; background: transparent; padding: 8px 4px;
+  color: var(--text-faint); font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.guida-salta:hover { color: var(--text); }
+
+.guida-corpo { flex: 1 1 auto; overflow-y: auto; padding-top: 26px; }
+.guida-figura {
+  min-height: 190px;
+  display: flex; align-items: center; justify-content: center;
+  margin-bottom: 22px;
+}
+.guida-h {
+  margin: 0 0 10px; font-size: 24px; font-weight: 800; letter-spacing: -.03em;
+}
+.guida-p { margin: 0; font-size: 15px; line-height: 1.65; color: var(--text-dim); }
+
+.guida-puntini {
+  display: flex; justify-content: center; gap: 7px; padding: 20px 0 16px;
+}
+.guida-punto {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--surface-2); transition: all .2s;
+}
+.guida-punto.is-on { background: var(--accent); width: 20px; border-radius: 999px; }
+.guida-nav { display: flex; gap: 10px; }
+.guida-nav .btn { flex: 1; }
+
+/* --- Mini-riproduzioni dell'interfaccia ------------------------------------ */
+
+.guida-schermo {
+  width: 100%; max-width: 300px;
+  background: var(--bg-elev);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: 12px;
+  display: grid; gap: 10px;
+}
+.guida-nota { margin: 0; font-size: 11.5px; color: var(--text-faint); line-height: 1.5; }
+
+.guida-eroe {
+  height: 62px; display: grid; place-content: center;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border-radius: var(--r-sm);
+}
+.guida-eroe svg { fill: none; stroke: currentColor; stroke-width: 1.6; }
+
+.guida-griglia { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.guida-card {
+  background: var(--surface); border-radius: var(--r-sm); overflow: hidden;
+  padding-bottom: 7px;
+}
+.guida-card__media { height: 46px; background: var(--plate); }
+.guida-card__nome { font-size: 10.5px; font-weight: 650; padding: 6px 7px 0; }
+.guida-card__sotto { font-size: 9.5px; color: var(--accent-dim); padding: 0 7px; }
+
+.guida-tabbar {
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px;
+  background: var(--surface); border-radius: var(--r-sm); padding: 7px 3px;
+}
+.guida-tab {
+  display: grid; justify-items: center; gap: 2px;
+  font-size: 8px; color: var(--text-faint);
+}
+.guida-tab svg { fill: none; stroke: currentColor; stroke-width: 1.8; }
+.guida-tab.is-on { color: var(--accent); }
+
+.guida-cerca {
+  display: flex; align-items: center; gap: 7px;
+  padding: 8px 12px; border-radius: 999px;
+  background: var(--surface); border: 1px solid var(--line);
+  font-size: 12px; color: var(--text-dim);
+}
+.guida-cerca svg { fill: none; stroke: currentColor; stroke-width: 2; flex: 0 0 auto; }
+
+.guida-chips { display: flex; gap: 5px; flex-wrap: wrap; }
+.guida-chip {
+  padding: 3px 9px; border-radius: 999px; font-size: 10px; font-weight: 600;
+  background: var(--surface); border: 1px solid var(--line); color: var(--text-faint);
+}
+.guida-chip.is-on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+
+.guida-riga {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 10px; border-radius: var(--r-sm);
+  background: var(--surface); border: 1px solid var(--line-soft);
+}
+.guida-riga.is-on {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+}
+.guida-riga__t { font-size: 11.5px; font-weight: 650; }
+.guida-riga__s { font-size: 10px; color: var(--text-faint); margin-top: 1px; }
+.guida-grip { display: grid; gap: 2.5px; flex: 0 0 auto; padding-right: 2px; }
+.guida-grip i { display: block; width: 12px; height: 1.5px; background: var(--text-faint); border-radius: 2px; }
+.guida-badge {
+  padding: 2px 7px; border-radius: 999px; font-size: 8px; font-weight: 750;
+  text-transform: uppercase; background: var(--accent); color: var(--accent-ink);
+  flex: 0 0 auto;
+}
+
+.guida-titolo-finto {
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 15px; font-weight: 800;
+}
+.guida-bottone {
+  padding: 5px 11px; border-radius: 999px; font-size: 10px; font-weight: 700;
+  background: var(--accent); color: var(--accent-ink);
+}
+.guida-bottone--ghost {
+  background: transparent; border: 1px solid var(--line); color: var(--text-dim);
+}
+.guida-azioni { display: grid; gap: 7px; justify-items: start; }
+
+.guida-gruppo {
+  border-left: 3px solid var(--accent); padding-left: 9px;
+  display: grid; gap: 6px;
+}
+.guida-gruppo__t {
+  font-size: 10px; font-weight: 750; letter-spacing: .1em; color: var(--accent);
+}
+.guida-gruppo__m { font-size: 9.5px; color: var(--text-faint); margin-top: -3px; }
+
+.guida-blocco {
+  background: var(--surface); border-radius: var(--r-sm); padding: 9px;
+}
+.guida-blocco__t { font-size: 11.5px; font-weight: 650; margin-bottom: 7px; }
+.guida-intest, .guida-serie {
+  display: grid; grid-template-columns: 16px 1fr 1fr 26px; gap: 5px;
+  align-items: center;
+}
+.guida-intest span {
+  font-size: 7.5px; font-weight: 700; letter-spacing: .08em;
+  color: var(--text-faint); text-align: center;
+}
+.guida-serie { margin-top: 4px; }
+.guida-serie__n { font-size: 10px; color: var(--text-faint); text-align: center; }
+.guida-campo {
+  background: var(--bg); border: 1px solid var(--line); border-radius: 5px;
+  font-size: 11px; font-weight: 650; text-align: center; padding: 4px 0;
+}
+.guida-spunta {
+  height: 22px; border-radius: 5px; border: 1px solid var(--line);
+  display: grid; place-content: center; color: var(--text-faint);
+}
+.guida-spunta svg { fill: none; stroke: currentColor; stroke-width: 2.5; }
+.guida-serie.is-on .guida-campo { border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); }
+.guida-serie.is-on .guida-spunta {
+  background: var(--accent); border-color: var(--accent); color: var(--accent-ink);
+}
+
+.guida-timer {
+  display: flex; align-items: center; gap: 12px;
+  padding: 11px 16px; border-radius: 999px;
+  background: var(--surface-2); border: 1px solid var(--line);
+}
+.guida-timer__t { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.guida-timer__b {
+  flex: 1; height: 4px; border-radius: 999px; background: var(--bg); overflow: hidden;
+}
+.guida-timer__b i { display: block; width: 62%; height: 100%; background: var(--accent); }

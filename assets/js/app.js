@@ -11,6 +11,7 @@ import * as data from './data.js';
 import * as store from './store.js';
 import * as audio from './audio.js';
 import { osservaAggiornamenti, mostraNovitaSeNuove } from './update.js';
+import { mostraGuidaSePrimaVolta } from './guida.js';
 import { renderCatalog, renderExercise } from './views/catalog.js';
 import { renderRoutines, renderRoutine } from './views/routines.js';
 import { renderSession, setRerender } from './views/session.js';
@@ -149,7 +150,12 @@ async function avvia() {
 
   // Se la versione e' cambiata dall'ultima visita, il riepilogo delle
   // novita' compare una volta sola.
-  mostraNovitaSeNuove();
+  // La guida ha la precedenza sul riepilogo delle novita': chi arriva la
+  // prima volta non ha novita' da leggere, ha un'app da capire.
+  const st = store.getState();
+  const haDati = st.routines.length > 0 || st.sessions.length > 0;
+  if (!haDati) mostraGuidaSePrimaVolta(haDati);
+  else mostraNovitaSeNuove();
 }
 
 // Se l'utente chiude la pagina con un allenamento aperto, avvisalo: i dati
