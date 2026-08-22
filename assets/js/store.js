@@ -515,6 +515,7 @@ export function prossimiAllenamenti(quanti = 4) {
         scarico: stato.scarico,
         ultimo: stato.schede.find((x) => x.routine.id === r.id)?.ultimo || null,
         posizione: k,
+        inRotazione: true,
       });
     }
   }
@@ -528,11 +529,14 @@ export function prossimiAllenamenti(quanti = 4) {
     return ta - tb;
   });
 
+  // Le schede fuori da un gruppo servono come ripiego per chi non usa i
+  // gruppi, ma NON fanno parte di nessuna rotazione: marcarle permette a chi
+  // le mostra di non spacciarle per "i prossimi".
   const senzaGruppo = state.routines
     .filter((r) => !r.archived && !r.groupId)
     .map((r) => ({
       routine: r, gruppo: null, settimana: 0, scarico: false,
-      ultimo: ultimoAllenamento(r.id), posizione: 99,
+      ultimo: ultimoAllenamento(r.id), posizione: 99, inRotazione: false,
     }));
 
   return [...coda, ...senzaGruppo].slice(0, quanti);

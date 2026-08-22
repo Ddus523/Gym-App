@@ -5,3 +5,7 @@
 # editor
 .vscode/
 .idea/
+
+# dati di prova generati da tools/dati_prova.py
+palestra-prova*.json
+_prova_tmp.json

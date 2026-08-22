@@ -261,13 +261,24 @@ function grafici() {
 
 /* --- Elenco ---------------------------------------------------------------- */
 
+let mostraTutte = false;
+
 function elenco(root) {
   const p = profilo();
   const protocollo = store.getSettings().protocolloPliche || corpo.PROTOCOLLO_DEFAULT;
 
+  // Con la pesata quotidiana l'elenco diventa lunghissimo in fretta: se ne
+  // mostrano le ultime, il resto sta dietro un tocco.
+  const tutte = store.getMisure();
+  const QUANTE = 12;
+  const visibili = mostraTutte ? tutte : tutte.slice(0, QUANTE);
+
   return el('div', { class: 'section' }, [
-    el('div', { class: 'section__head' }, [el('h2', { text: 'Misurazioni' })]),
-    el('div', { class: 'list' }, store.getMisure().map((m) => {
+    el('div', { class: 'between section__head' }, [
+      el('h2', { text: 'Misurazioni' }),
+      el('span', { class: 'faint', style: 'font-size:12.5px', text: `${tutte.length} in tutto` }),
+    ]),
+    el('div', { class: 'list' }, visibili.map((m) => {
       const bf = corpo.grassoPercentuale({ pliche: m.pliche, protocollo, eta: p.eta, sesso: p.sesso });
       const quante = Object.keys(m.pliche || {}).length;
       return el('button', {
@@ -291,6 +302,13 @@ function elenco(root) {
         }),
       ]);
     })),
+    tutte.length > QUANTE && !mostraTutte
+      ? el('button', {
+        class: 'btn btn--ghost btn--block', style: 'margin-top:10px',
+        text: `Mostra tutte (${tutte.length})`,
+        'on:click': () => { mostraTutte = true; ridisegna(root); },
+      })
+      : null,
   ]);
 }
 

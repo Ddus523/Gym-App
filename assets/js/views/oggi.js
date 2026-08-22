@@ -23,6 +23,7 @@ import { graficoLinea } from '../chart.js';
 import { creditFooter } from './catalog.js';
 
 const oggiISO = () => new Date().toISOString().slice(0, 10);
+const minuscolo = (s) => (s ? s[0].toLowerCase() + s.slice(1) : s);
 
 export function renderOggi(root, { avvia, libero }) {
   const coda = store.prossimiAllenamenti(4);
@@ -90,7 +91,7 @@ function prossimo(voce, avvia) {
       ].filter(Boolean).join(' · '),
     ]),
     ultimo
-      ? el('p', { class: 'oggi-prossimo__quando', text: `Ultima volta ${fmtRelativeDay(ultimo)}` })
+      ? el('p', { class: 'oggi-prossimo__quando', text: `Ultima volta ${minuscolo(fmtRelativeDay(ultimo))}` })
       : el('p', { class: 'oggi-prossimo__quando', text: 'Non l’hai ancora mai fatta' }),
     scarico
       ? el('p', { class: 'oggi-prossimo__scarico' }, [
@@ -106,7 +107,10 @@ function prossimo(voce, avvia) {
 
 /* --- I prossimi in rotazione ----------------------------------------------- */
 
-function poi(resto) {
+function poi(tutte) {
+  // Solo chi sta davvero in una rotazione: una scheda fuori da ogni gruppo
+  // non ha un "dopo", e metterla qui la spaccerebbe per tale.
+  const resto = tutte.filter((v) => v.inRotazione);
   if (!resto.length) return el('div');
   return el('div', { class: 'oggi-poi' }, [
     el('span', { class: 'oggi-poi__t', text: 'Poi' }),
@@ -202,7 +206,9 @@ function riquadroPeso(root) {
     ]),
     el('p', { class: 'oggi-peso__sotto' }, [
       ultimo
-        ? `Ultima pesata ${fmtRelativeDay(ultimo.data)}: ${String(ultimo.peso).replace('.', ',')} kg`
+        // fmtRelativeDay restituisce "Oggi" maiuscolo perche' di solito apre
+        // una riga: qui sta in mezzo a una frase.
+        ? `Ultima pesata ${minuscolo(fmtRelativeDay(ultimo.data))}: ${String(ultimo.peso).replace('.', ',')} kg`
         : 'Nessuna pesata registrata.',
     ]),
     dentroIlBlocco,
