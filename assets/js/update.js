@@ -35,9 +35,33 @@ export function osservaAggiornamenti() {
     window.location.reload();
   });
 
-  window.addEventListener('load', async () => {
+  // ATTENZIONE, qui c'era un baco che e' costato tre versioni di banner mai
+  // comparsi: la registrazione stava dentro un ascoltatore su 'load'. Ma
+  // osservaAggiornamenti() viene chiamata in fondo all'avvio, dopo aver
+  // atteso il catalogo e il primo disegno — quando 'load' e' scoccato da un
+  // pezzo. Un ascoltatore aggiunto dopo che l'evento e' passato non parte
+  // mai, quindi register() non veniva mai chiamata e nessuno controllava se
+  // ci fosse una versione in attesa.
+  //
+  // Il sito si aggiornava lo stesso, perche' il service worker gia'
+  // installato serve i file dalla rete prima che dalla cache: cambiava il
+  // contenuto senza che nessuno lo annunciasse.
+  //
+  // Adesso si parte subito, e se per qualche motivo siamo ancora in
+  // caricamento si aspetta 'load' davvero.
+  const appena = (fn) => {
+    if (document.readyState === 'complete') fn();
+    else window.addEventListener('load', fn, { once: true });
+  };
+
+  appena(async () => {
     try {
       const reg = await navigator.serviceWorker.register('sw.js');
+
+      // Un controllo esplicito subito dopo la registrazione. Il browser ne
+      // fa uno per conto suo, ma con tempi che non decidiamo noi: sull'app
+      // aggiunta alla schermata Home puo' passare piu' di un giorno.
+      reg.update().catch(() => {});
 
       // Caso 1: l'aggiornamento era gia' pronto da una visita precedente.
       if (reg.waiting && navigator.serviceWorker.controller) {

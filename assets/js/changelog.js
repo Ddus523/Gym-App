@@ -7,9 +7,18 @@
  * dopo un aggiornamento.
  */
 
-export const VERSIONE = '1.8.0';
+export const VERSIONE = '1.8.1';
 
 export const NOVITA = [
+  {
+    versione: '1.8.1',
+    data: '2026-08-22',
+    titolo: 'L\'avviso di aggiornamento ricompare',
+    voci: [
+      'L\'avviso «Nuova versione disponibile» non compariva più da qualche versione, soprattutto sull\'app aggiunta alla schermata Home: il sito si aggiornava lo stesso, ma senza dirtelo e senza proporti il backup. Ora torna a comparire.',
+      'L\'app controlla se c\'è una versione nuova anche quando la riapri dopo giorni, invece di accorgersene solo per caso.',
+    ],
+  },
   {
     versione: '1.8.0',
     data: '2026-08-22',
