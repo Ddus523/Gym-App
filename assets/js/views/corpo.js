@@ -21,6 +21,20 @@ import { graficoLinea } from '../chart.js';
 
 const oggiISO = () => new Date().toISOString().slice(0, 10);
 
+/**
+ * L'avvertenza su come va letto un numero.
+ *
+ * Sempre attaccata al dato, mai relegata a un piede di pagina: un'avvertenza
+ * che sta lontano dal numero che qualifica non la legge nessuno.
+ */
+const nota = (testo, classe = '') =>
+  el('p', { class: `nota-dato ${classe}` }, [testo]);
+
+/** Etichetta breve accanto a un valore stimato, per distinguerlo da una misura. */
+const bollinoStima = (titolo) => el('span', {
+  class: 'bollino-stima', title: titolo, text: 'stima',
+});
+
 /** Il profilo serve alle equazioni: senza, si registra ma non si stima. */
 const profilo = () => {
   const p = store.getSettings().profilo || {};
@@ -110,7 +124,7 @@ function serie(chiave) {
 function riquadroTendenze() {
   const box = el('div', { class: 'tendenze' });
 
-  const carta = (titolo, chiave, unita, decimali = 1) => {
+  const carta = (titolo, chiave, unita, avvertenza, decimali = 1) => {
     const punti = serie(chiave);
     const t = corpo.tendenza(punti);
     const ultimo = [...punti].reverse().find((x) => Number.isFinite(x.valore));
@@ -133,13 +147,14 @@ function riquadroTendenze() {
           ? `in ${t.settimane} settiman${t.settimane === 1 ? 'a' : 'e'} · adesso ${fmt(ultimo.valore)}${unita}`
           : `${fmt(ultimo.valore)}${unita} · serve una seconda misurazione`,
       ]),
+      nota(avvertenza),
     ]);
   };
 
   const carte = [
-    carta('Peso', 'peso', ' kg'),
-    puoStimare() ? carta('Massa grassa', 'grasso', '%') : null,
-    carta('Vita', 'vita', ' cm'),
+    carta('Peso', 'peso', ' kg', corpo.NOTE.peso),
+    puoStimare() ? carta('Massa grassa', 'grasso', '%', corpo.NOTE.grasso) : null,
+    carta('Vita', 'vita', ' cm', corpo.NOTE.circonferenza),
   ].filter(Boolean);
 
   box.append(...carte);
@@ -173,26 +188,32 @@ function riquadroStime() {
   const righe = [];
   if (bf !== null) {
     const classe = corpo.classifica(bf, p.eta, p.sesso);
-    righe.push(['Massa grassa', `${bf.toFixed(1).replace('.', ',')}%${classe ? ` · ${classe}` : ''}`]);
+    righe.push(['Massa grassa', `${bf.toFixed(1).replace('.', ',')}%${classe ? ` · ${classe}` : ''}`, corpo.NOTE.grasso]);
     if (masse) {
       // Due righe non possono chiamarsi entrambe "massa grassa": una e' la
       // percentuale, l'altra i chili che ne derivano.
-      righe.push(['Di cui grasso', `${masse.grassa.toFixed(1).replace('.', ',')} kg`]);
-      righe.push(['Massa magra', `${masse.magra.toFixed(1).replace('.', ',')} kg`]);
+      righe.push(['Di cui grasso', `${masse.grassa.toFixed(1).replace('.', ',')} kg`, corpo.NOTE.grasso]);
+      righe.push(['Massa magra', `${masse.magra.toFixed(1).replace('.', ',')} kg`, corpo.NOTE.magra]);
     }
   }
-  if (bmr !== null) righe.push(['Metabolismo basale', `${fmtNum(bmr)} kcal`]);
-  if (tdee !== null) righe.push(['Fabbisogno giornaliero', `${fmtNum(tdee)} kcal`]);
+  if (bmr !== null) righe.push(['Metabolismo basale', `${fmtNum(bmr)} kcal`, corpo.NOTE.metabolismo]);
+  if (tdee !== null) righe.push(['Fabbisogno giornaliero', `${fmtNum(tdee)} kcal`, corpo.NOTE.metabolismo]);
 
   const confronto = corpo.confrontoProtocolli({ pliche: ultima.pliche, eta: p.eta, sesso: p.sesso });
 
   return el('details', { class: 'stime' }, [
     el('summary', { text: `Le stime del ${fmtDateShort(ultima.data)}` }),
-    el('div', { class: 'stime__griglia' },
-      righe.flatMap(([k, v]) => [
-        el('span', { class: 'stime__k', text: k }),
-        el('span', { class: 'stime__v num', text: v }),
-      ])),
+    // La stessa avvertenza ripetuta su righe consecutive diventa rumore che
+    // si impara a saltare: si scrive una volta sola per gruppo di righe che
+    // la condividono, e le altre restano marcate dal bollino.
+    el('div', { class: 'stime__elenco' },
+      righe.map(([k, v, avvertenza], i) => el('div', { class: 'stime__riga' }, [
+        el('div', { class: 'stime__testa' }, [
+          el('span', { class: 'stime__k' }, [k, bollinoStima(avvertenza)]),
+          el('span', { class: 'stime__v num', text: v }),
+        ]),
+        avvertenza !== righe[i - 1]?.[2] ? nota(avvertenza) : null,
+      ]))),
 
     confronto.length > 1
       ? el('div', { class: 'stime__protocolli' }, [
@@ -208,12 +229,9 @@ function riquadroStime() {
       : null,
 
     el('p', { class: 'faint stime__avviso' }, [
-      'Sono ',
-      el('b', { text: 'stime, non misure' }),
-      '. Le equazioni valgono su popolazioni: sul singolo l’errore può essere di qualche punto. ',
-      'Quello che resta affidabile è la ',
-      el('b', { text: 'direzione nel tempo' }),
-      ', purché tu usi sempre lo stesso metodo e gli stessi punti.',
+      el('b', { text: 'Perché in cima trovi la variazione e non il valore. ' }),
+      corpo.NOTE.tendenza,
+      ' Vale però a una condizione: usare sempre lo stesso metodo e gli stessi punti di rilevazione.',
     ]),
   ]);
 }
@@ -346,21 +364,24 @@ function apriMisurazione(id, dopo) {
         el('label', { class: 'field' }, [el('span', { text: 'Data' }), dataCampo]),
         el('label', { class: 'field' }, [el('span', { text: 'Peso (kg)' }), pesoCampo]),
       ]),
-      el('p', { class: 'faint', style: 'margin:-6px 0 14px;font-size:12.5px' }, [
+      el('p', { class: 'faint', style: 'margin:-6px 0 6px;font-size:12.5px' }, [
         'Il peso più confrontabile si prende ',
         el('b', { text: 'la mattina, dopo la prima minzione' }),
-        ', a digiuno e senza vestiti. Pesarsi a ore diverse fa oscillare il numero di un chilo o due per motivi che col grasso non c’entrano.',
+        ', a digiuno e senza vestiti.',
       ]),
+      nota(corpo.NOTE.peso, 'nota-dato--blocco'),
 
       avvisi,
 
       el('p', { class: 'eyebrow', style: 'margin:18px 0 8px', text: 'Pliche (mm)' }),
-      el('p', { class: 'faint', style: 'margin:-4px 0 12px;font-size:12.5px' }, [
-        'Pinza sempre sul lato destro, con il muscolo rilassato, e leggi dopo due secondi. Compila almeno i sette siti del metodo che usi.',
+      el('p', { class: 'faint', style: 'margin:-4px 0 6px;font-size:12.5px' }, [
+        'Pinza sempre sul lato destro, con il muscolo rilassato, e leggi dopo due secondi. Compila tutti i siti del metodo che usi.',
       ]),
+      nota(corpo.NOTE.plica, 'nota-dato--blocco'),
       el('div', { class: 'misura-griglia' }, corpo.PLICHE.map((d) => campo(d, 'pliche'))),
 
       el('p', { class: 'eyebrow', style: 'margin:22px 0 8px', text: 'Circonferenze (cm)' }),
+      nota(corpo.NOTE.circonferenza, 'nota-dato--blocco'),
       el('div', { class: 'misura-griglia' }, corpo.CIRCONFERENZE.map((d) => campo(d, 'circonferenze'))),
 
       el('div', { class: 'modal__actions' }, [

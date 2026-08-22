@@ -14,6 +14,7 @@ import * as store from '../store.js';
 import * as audio from '../audio.js';
 import * as schermo from '../wakelock.js';
 import * as corpo from '../corpo.js';
+import * as installa from '../installa.js';
 import { apriAiutoAggiornamento, mostraStorico } from '../update.js';
 import { VERSIONE } from '../changelog.js';
 import { mostraGuida } from '../guida.js';
@@ -183,6 +184,8 @@ export function renderSettings(root) {
   });
 
   root.append(
+    sezioneInstallazione(),
+
     el('div', { class: 'section' }, [
       el('div', { class: 'section__head' }, [el('h2', { text: 'Il tuo profilo' })]),
       el('div', { class: 'panel' }, [
@@ -275,7 +278,97 @@ export function renderSettings(root) {
     ]),
   );
 
-  /* --- Spazio occupato ---------------------------------------------------- */
+  /* --- Installazione ------------------------------------------------------ */
+
+/**
+ * Invito a installare l'app sul dispositivo.
+ *
+ * Non e' un vezzo: i dati vivono in localStorage, e i browser sono molto piu'
+ * restii a cancellare quelli di un sito installato che quelli di una scheda
+ * fra le tante. Aggiungerla alla schermata Home e' la cosa che protegge di
+ * piu' gli allenamenti registrati, subito dopo il backup.
+ */
+function sezioneInstallazione() {
+  if (installa.giaInstallata()) {
+    return el('div', { class: 'section' }, [
+      el('div', { class: 'section__head' }, [el('h2', { text: 'App installata' })]),
+      el('div', { class: 'panel' }, [
+        el('p', { class: 'faint', style: 'margin:0;font-size:13.5px' }, [
+          'Stai usando Palestra come app installata: si apre a schermo intero, funziona senza rete, ',
+          'e i tuoi dati sono meno esposti alle pulizie automatiche del browser rispetto a una scheda qualsiasi.',
+        ]),
+      ]),
+    ]);
+  }
+
+  const bottone = el('button', {
+    class: 'btn btn--primary', hidden: !installa.puoInstallare(),
+    'on:click': async () => {
+      const fatto = await installa.installa();
+      if (fatto) toast('App installata', 'ok');
+    },
+  }, [icon('down', 16), 'Installa l\'app']);
+
+  // L'evento del browser puo' arrivare dopo che la pagina e' gia' disegnata.
+  installa.osservaInstallabilita((disponibile) => { bottone.hidden = !disponibile; });
+
+  const s = installa.situazione();
+
+  return el('div', { class: 'section' }, [
+    el('div', { class: 'section__head' }, [el('h2', { text: 'Installa l\'app' })]),
+    el('div', { class: 'panel' }, [
+      el('p', { class: 'faint', style: 'margin:0 0 12px;font-size:13.5px' }, [
+        'Aggiunta alla schermata Home, Palestra si apre a schermo intero come un\'app vera e funziona anche senza rete. ',
+        el('b', { text: 'E i tuoi dati sono più al sicuro' }),
+        ': i browser cancellano molto più volentieri i dati di una scheda che quelli di un\'app installata.',
+      ]),
+      s.soloSafari
+        ? el('p', { class: 'nota-dato nota-dato--blocco', style: 'margin-bottom:12px' }, [
+          'Stai usando iPhone o iPad con un browser diverso da Safari. Su questi dispositivi solo Safari '
+          + 'può installare davvero un sito come app: apri Palestra in Safari e segui le istruzioni qui sotto.',
+        ])
+        : null,
+      el('div', { class: 'cluster' }, [
+        bottone,
+        el('button', {
+          class: 'btn btn--ghost', text: 'Come si fa',
+          'on:click': guidaInstallazione,
+        }),
+      ]),
+    ]),
+  ]);
+}
+
+function guidaInstallazione() {
+  modal((close) => {
+    const frag = document.createDocumentFragment();
+    frag.append(
+      el('h2', { class: 'modal__title', text: 'Installare Palestra' }),
+      el('p', { class: 'muted' }, [
+        'Cambia da browser a browser. La prima voce dovrebbe essere la tua; se non lo è, cerca la tua più sotto.',
+      ]),
+      ...installa.istruzioniOrdinate().map((i, k) => el('details', {
+        class: 'guida-inst', open: k === 0,
+      }, [
+        el('summary', { text: i.nome }),
+        el('ol', { class: 'guida-inst__passi' }, i.passi.map((t) => el('li', { text: t }))),
+        i.nota ? el('p', { class: 'nota-dato', text: i.nota }) : null,
+      ])),
+      el('p', { class: 'faint', style: 'margin:16px 0 0;font-size:12.5px' }, [
+        'Installandola non cambia niente dei tuoi dati: restano gli stessi, sullo stesso dispositivo. ',
+        'Se poi la rimuovi dalla schermata Home, però, alcuni sistemi cancellano anche i dati salvati: ',
+        el('b', { text: 'esporta un backup prima di disinstallarla' }),
+        '.',
+      ]),
+      el('div', { class: 'modal__actions' }, [
+        el('button', { class: 'btn btn--primary', text: 'Ho capito', 'on:click': close }),
+      ]),
+    );
+    return frag;
+  });
+}
+
+/* --- Spazio occupato ---------------------------------------------------- */
 
   root.append(
     el('div', { class: 'section' }, [

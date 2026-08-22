@@ -1519,3 +1519,45 @@ button.backlink {
 .sospetti__t svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .sospetti__r { margin: 2px 0; font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .sospetti__n { margin: 8px 0 0; font-size: 12px; color: var(--text-muted); line-height: 1.5; }
+
+/* --- Avvertenze sui dati -------------------------------------------------- */
+
+/* Sempre attaccata al numero che qualifica. Un'avvertenza relegata a fondo
+   pagina non la legge nessuno, e tanto vale non scriverla. */
+.nota-dato {
+  margin: 6px 0 0; font-size: 11.5px; line-height: 1.5;
+  color: var(--text-faint); text-wrap: pretty;
+}
+.nota-dato--blocco {
+  margin: 0 0 14px; padding: 8px 10px;
+  border-left: 2px solid var(--line); background: var(--surface-2, var(--surface));
+  border-radius: 0 6px 6px 0;
+}
+.tendenza .nota-dato { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+
+.bollino-stima {
+  margin-left: 7px; padding: 2px 6px; border-radius: 4px;
+  border: 1px solid var(--line); color: var(--text-faint);
+  font-size: 9.5px; letter-spacing: .07em; text-transform: uppercase;
+  font-weight: 600; vertical-align: 1px; cursor: help;
+}
+
+.stime__elenco { display: grid; gap: 10px; margin: 14px 0 0; }
+/* Le righe che condividono la nota della precedente stanno piu' vicine:
+   si legge che appartengono allo stesso gruppo. */
+.stime__riga:has(> .nota-dato) { margin-top: 6px; }
+.stime__riga { }
+.stime__testa { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 14px; }
+.stime__riga .nota-dato { margin-top: 4px; }
+
+/* Guida all'installazione: una voce per browser, aperta solo la propria. */
+.guida-inst { border-top: 1px solid var(--line); padding: 10px 0; }
+.guida-inst > summary {
+  cursor: pointer; font-size: 14px; font-weight: 600; list-style: none; padding: 2px 0;
+}
+.guida-inst > summary::-webkit-details-marker { display: none; }
+.guida-inst > summary::before { content: "+ "; color: var(--accent); }
+.guida-inst[open] > summary::before { content: "− "; }
+.guida-inst__passi { margin: 10px 0 0; padding-left: 20px; font-size: 13.5px; line-height: 1.65; color: var(--text-muted); }
+.guida-inst__passi li { margin-bottom: 4px; }
+.guida-inst .nota-dato { margin-top: 8px; }

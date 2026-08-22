@@ -7,9 +7,21 @@
  * dopo un aggiornamento.
  */
 
-export const VERSIONE = '2.0.0';
+export const VERSIONE = '2.1.0';
 
 export const NOVITA = [
+  {
+    versione: '2.1.0',
+    data: '2026-08-22',
+    titolo: 'Come leggere i numeri, e come installare l\'app',
+    voci: [
+      'Ogni dato della sezione Corpo si porta dietro la sua avvertenza. Peso e pliche sono misure vere, ma con margini noti: il peso oscilla di un chilo o due nella giornata, le pliche dipendono da chi le prende. Massa grassa, massa magra e fabbisogno sono invece stime da equazioni: vanno lette come tendenza, non come valore assoluto.',
+      'I valori stimati sono contrassegnati, così si distinguono a colpo d\'occhio da quelli misurati.',
+      'Chiarito che la massa magra non è la massa muscolare: comprende anche ossa, organi e acqua corporea.',
+      'Nelle impostazioni c\'è la guida per installare Palestra sul telefono o sul computer, con le istruzioni per Safari, Chrome, Brave, Edge, Opera e Firefox. Dove il browser lo permette c\'è direttamente il pulsante.',
+      'Installarla non serve solo alla comodità: i browser cancellano molto più volentieri i dati di una scheda che quelli di un\'app installata.',
+    ],
+  },
   {
     versione: '2.0.0',
     data: '2026-08-22',

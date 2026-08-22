@@ -36,7 +36,7 @@
 export const PLICHE = [
   {
     id: 'petto', nome: 'Petto', unita: 'mm',
-    dove: 'Piega diagonale a meta’ strada fra la linea ascellare anteriore e il capezzolo, seguendo l’angolo naturale verso il capezzolo.',
+    dove: 'Piega diagonale a metà strada fra la linea ascellare anteriore e il capezzolo, seguendo l’angolo naturale verso il capezzolo.',
   },
   {
     id: 'addome', nome: 'Addome', unita: 'mm',
@@ -44,7 +44,7 @@ export const PLICHE = [
   },
   {
     id: 'tricipite', nome: 'Tricipite', unita: 'mm',
-    dove: 'Piega verticale sul dorso del braccio, a meta’ fra spalla e gomito, braccio rilassato lungo il fianco.',
+    dove: 'Piega verticale sul dorso del braccio, a metà fra spalla e gomito, braccio rilassato lungo il fianco.',
   },
   {
     // Serve solo a Durnin-Womersley: chi usa Jackson-Pollock puo' lasciarla
@@ -66,17 +66,17 @@ export const PLICHE = [
   },
   {
     id: 'coscia', nome: 'Coscia', unita: 'mm',
-    dove: 'Piega verticale davanti alla coscia, a meta’ fra inguine e bordo superiore della rotula, gamba dritta e rilassata.',
+    dove: 'Piega verticale davanti alla coscia, a metà fra inguine e bordo superiore della rotula, gamba dritta e rilassata.',
   },
 ];
 
 export const CIRCONFERENZE = [
-  { id: 'vita', nome: 'Vita', unita: 'cm', dove: 'Nel punto piu’ stretto, di solito appena sopra l’ombelico. Non trattenere il fiato.' },
-  { id: 'fianchi', nome: 'Fianchi', unita: 'cm', dove: 'Nel punto piu’ largo dei glutei, piedi uniti.' },
+  { id: 'vita', nome: 'Vita', unita: 'cm', dove: 'Nel punto più stretto, di solito appena sopra l’ombelico. Non trattenere il fiato.' },
+  { id: 'fianchi', nome: 'Fianchi', unita: 'cm', dove: 'Nel punto più largo dei glutei, piedi uniti.' },
   { id: 'torace', nome: 'Torace', unita: 'cm', dove: 'All’altezza dei capezzoli, a fine espirazione normale.' },
-  { id: 'braccio', nome: 'Braccio', unita: 'cm', dove: 'A meta’ fra spalla e gomito, braccio rilassato lungo il fianco.' },
+  { id: 'braccio', nome: 'Braccio', unita: 'cm', dove: 'A metà fra spalla e gomito, braccio rilassato lungo il fianco.' },
   { id: 'braccioContratto', nome: 'Braccio contratto', unita: 'cm', dove: 'Stesso punto, bicipite contratto al massimo.' },
-  { id: 'coscia', nome: 'Coscia', unita: 'cm', dove: 'A meta’ fra inguine e ginocchio, peso distribuito su entrambe le gambe.' },
+  { id: 'coscia', nome: 'Coscia', unita: 'cm', dove: 'A metà fra inguine e ginocchio, peso distribuito su entrambe le gambe.' },
 ];
 
 /* --- Protocolli ------------------------------------------------------------ */
@@ -126,7 +126,7 @@ export const PROTOCOLLI = {
     id: 'jp7',
     nome: 'Jackson-Pollock, 7 pliche',
     breve: 'JP7',
-    nota: 'Il piu’ usato in palestra. Sette pliche, corregge per l’eta’.',
+    nota: 'Il più usato in palestra. Sette pliche, corregge per l’età.',
     siti: {
       M: ['petto', 'addome', 'tricipite', 'ascellare', 'sottoscapolare', 'soprailiaca', 'coscia'],
       F: ['petto', 'addome', 'tricipite', 'ascellare', 'sottoscapolare', 'soprailiaca', 'coscia'],
@@ -148,7 +148,7 @@ export const PROTOCOLLI = {
     id: 'dw4',
     nome: 'Durnin-Womersley, 4 pliche',
     breve: 'DW4',
-    nota: 'Quattro pliche. Su chi si allena tende a stimare piu’ grasso delle altre.',
+    nota: 'Quattro pliche. Su chi si allena tende a stimare più grasso delle altre.',
     siti: {
       M: ['bicipite', 'tricipite', 'sottoscapolare', 'soprailiaca'],
       F: ['bicipite', 'tricipite', 'sottoscapolare', 'soprailiaca'],
@@ -303,6 +303,47 @@ export function valoriSospetti(nuova, precedente) {
   }
   return fuori;
 }
+
+/* --- Come vanno letti questi numeri ---------------------------------------- */
+
+/*
+ * Tre incertezze diverse, che meritano tre frasi diverse.
+ *
+ * Dire "e' tutto una stima" sarebbe comodo e sbagliato: il peso e le pliche
+ * sono misure vere, quello che cambia e' il tipo di errore. Distinguere non e'
+ * pedanteria — e' l'unico modo perche' l'avvertenza venga presa sul serio
+ * invece di diventare rumore che si impara a saltare.
+ */
+export const NOTE = {
+  peso: 'Misura diretta. Nel corso della giornata oscilla di uno o due chili '
+    + 'per idratazione e contenuto gastrointestinale: confrontabile solo se '
+    + 'rilevata sempre nelle stesse condizioni.',
+
+  plica: 'Misura diretta, con ripetibilità dipendente dall’operatore e dal '
+    + 'punto esatto di rilevazione. Uno scarto di uno o due millimetri fra due '
+    + 'rilevazioni rientra nella normale variabilità del metodo.',
+
+  circonferenza: 'Misura diretta. Dipende dalla tensione del metro e dal punto '
+    + 'esatto: usare sempre gli stessi riferimenti anatomici.',
+
+  grasso: 'Valore stimato, non misurato. Deriva da equazioni di regressione '
+    + 'ricavate su campioni di popolazione: sul singolo soggetto lo scarto '
+    + 'dalla composizione reale può raggiungere alcuni punti percentuali. '
+    + 'Va letto come indicatore di tendenza, non come valore assoluto.',
+
+  magra: 'Valore stimato per differenza dalla massa grassa, e quindi affetto '
+    + 'dalla stessa incertezza. Comprende muscolo, ossa, organi e acqua '
+    + 'corporea: non è una misura della sola massa muscolare.',
+
+  metabolismo: 'Valore stimato con equazione predittiva sul peso, l’altezza, '
+    + 'l’età e il sesso. Il fabbisogno reale varia sensibilmente da persona a '
+    + 'persona: va usato come punto di partenza da verificare sul campo, non '
+    + 'come dato acquisito.',
+
+  tendenza: 'La variazione fra due rilevazioni ottenute con lo stesso metodo è '
+    + 'più affidabile del singolo valore, perché l’errore sistematico '
+    + 'dell’equazione si elide nel confronto.',
+};
 
 /* --- Eta' ------------------------------------------------------------------ */
 
