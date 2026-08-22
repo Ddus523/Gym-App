@@ -1454,3 +1454,68 @@ button.backlink {
   font-size: 12.5px; padding: 4px 8px; min-height: 32px;
 }
 .sforzo-sel:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* --- v2.0: la sezione del corpo ------------------------------------------ */
+
+/* Linguette dentro Statistiche: due modi di guardare come sta andando. */
+.linguette { display: flex; gap: 6px; margin: 0 0 6px; }
+.linguetta {
+  flex: 0 0 auto; padding: 8px 16px; border-radius: 999px; cursor: pointer;
+  background: transparent; border: 1px solid var(--line);
+  color: var(--text-muted); font-size: 14px; font-weight: 600;
+}
+.linguetta.is-attiva { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.linguetta:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Le tendenze: grande la variazione, piccolo il valore assoluto. E' la scelta
+   editoriale di tutta la sezione, quindi deve vedersi nella tipografia. */
+.tendenze {
+  display: grid; gap: 10px; margin: 14px 0;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+.tendenza { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+.tendenza__t {
+  margin: 0 0 6px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--text-muted); font-weight: 600;
+}
+.tendenza__d { margin: 0; font-size: 26px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.tendenza__d.is-giu { color: var(--accent); }
+.tendenza__d.is-su { color: var(--text); }
+.tendenza__d.is-poco { color: var(--text-faint); }
+.tendenza__sub { margin: 4px 0 0; font-size: 12.5px; color: var(--text-faint); }
+
+/* Le stime stanno un livello sotto, con l'avvertenza attaccata. */
+.stime { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 14px 16px; margin: 0 0 16px; }
+.stime > summary { cursor: pointer; font-size: 14px; font-weight: 600; list-style: none; }
+.stime > summary::-webkit-details-marker { display: none; }
+.stime > summary::before { content: "+ "; color: var(--accent); }
+.stime[open] > summary::before { content: "− "; }
+.stime__griglia {
+  display: grid; grid-template-columns: 1fr auto; gap: 6px 14px; margin: 14px 0 0; font-size: 14px;
+}
+.stime__k { color: var(--text-muted); }
+.stime__v { font-weight: 600; }
+.stime__prot { display: flex; justify-content: space-between; font-size: 13.5px; padding: 3px 0; color: var(--text-muted); }
+.stime__prot .is-scelto { color: var(--accent); font-weight: 600; }
+.stime__avviso { margin: 14px 0 0; font-size: 12.5px; line-height: 1.55; }
+
+/* Riquadro "manca il profilo". */
+.avviso { border-left: 3px solid var(--accent); margin-bottom: 14px; }
+
+/* Il modulo di misurazione: ogni campo si porta dietro DOVE misurare, che e'
+   la cosa che rende confrontabili due misurazioni a distanza di mesi. */
+.misura-griglia { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.misura-campo { display: grid; gap: 4px; }
+.misura-campo__n { font-size: 13.5px; font-weight: 600; }
+.misura-campo__d { font-size: 11.5px; line-height: 1.45; color: var(--text-faint); }
+
+/* Valori sospetti: visibili mentre scrivi, non dopo aver salvato. */
+.sospetti:empty { display: none; }
+.sospetti {
+  border: 1px solid var(--warn, #c9a227); border-radius: 10px;
+  padding: 10px 12px; margin: 0 0 14px; background: color-mix(in srgb, var(--warn, #c9a227) 10%, transparent);
+}
+.sospetti__t { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 13px; font-weight: 600; }
+.sospetti__t svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sospetti__r { margin: 2px 0; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.sospetti__n { margin: 8px 0 0; font-size: 12px; color: var(--text-muted); line-height: 1.5; }

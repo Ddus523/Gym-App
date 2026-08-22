@@ -16,7 +16,7 @@
 // IMPORTANTE: alzare questa versione a ogni pubblicazione che tocca i file,
 // altrimenti il browser non si accorge che c'e' qualcosa di nuovo e il
 // banner non compare mai. Si puo' fare con: python3 tools/bump_version.py
-const VERSIONE = 'v11';
+const VERSIONE = 'v12';
 const GUSCIO = `palestra-guscio-${VERSIONE}`;
 const MEDIA = `palestra-media-${VERSIONE}`;
 
@@ -45,6 +45,8 @@ const DA_PRECARICARE = [
   './assets/js/guida.js',
   './assets/js/dnd.js',
   './assets/js/wakelock.js',
+  './assets/js/corpo.js',
+  './assets/js/views/corpo.js',
   './data/index.json',
   './icons/icon-180.png',
   './icons/icon-192.png',

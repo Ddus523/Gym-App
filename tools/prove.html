@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Prove — motore di progressione</title>
+<title>Prove — progressione e composizione corporea</title>
 <style>
   :root { color-scheme: dark; }
   body {
@@ -26,7 +26,7 @@
 </head>
 <body>
 
-<h1>Prove del motore di progressione</h1>
+<h1>Prove dei motori</h1>
 <p class="sub">
   Girano qui dentro, senza installare niente: il motore è un modulo ES e questa
   pagina lo importa così com'è. Aprila con un server locale
@@ -38,6 +38,7 @@
 
 <script type="module">
 import * as prg from '../assets/js/progression.js';
+import * as corpo from '../assets/js/corpo.js';
 
 /* --- Un minimo di impalcatura, scritta a mano ---------------------------- */
 
@@ -468,6 +469,225 @@ prova('senza obiettivo scritto non inventa fallimenti', () => {
     prog: conAuto, equipment: 'barbell', mode: 'weight_reps', repRange: null,
   });
   uguale(s.weight, 100, 'peso invariato');
+});
+
+
+/* ======================================================================== */
+
+gruppo('Composizione corporea — Siri');
+
+prova('densità tipica dà una percentuale plausibile', () => {
+  const bf = corpo.siri(1.05);
+  vero(bf > 20 && bf < 22, `atteso circa 21, avuto ${bf}`);
+});
+
+prova('rifiuta risultati fuori dal credibile', () => {
+  uguale(corpo.siri(1.3), null, 'densità assurda in alto');
+  uguale(corpo.siri(0.9), null, 'densità assurda in basso');
+  uguale(corpo.siri(0), null, 'zero');
+});
+
+/* ------------------------------------------------------------------------ */
+
+gruppo('Composizione corporea — protocolli');
+
+// Sette pliche realistiche per un uomo allenato.
+const plicheUomo = {
+  petto: 7, addome: 8, tricipite: 12, ascellare: 8,
+  sottoscapolare: 12, soprailiaca: 10, coscia: 10, bicipite: 4,
+};
+
+prova('JP7 su un uomo di 40 anni dà un valore plausibile', () => {
+  const bf = corpo.grassoPercentuale({ pliche: plicheUomo, protocollo: 'jp7', eta: 40, sesso: 'M' });
+  vero(bf > 5 && bf < 20, `atteso fra 5 e 20, avuto ${bf}`);
+});
+
+prova('i tre protocolli sono tutti calcolabili con sette pliche + bicipite', () => {
+  const tutti = corpo.confrontoProtocolli({ pliche: plicheUomo, eta: 40, sesso: 'M' });
+  uguale(tutti.length, 3, 'quanti protocolli');
+});
+
+prova('JP7 e JP3 stanno vicini: sono la stessa famiglia', () => {
+  const jp7 = corpo.grassoPercentuale({ pliche: plicheUomo, protocollo: 'jp7', eta: 40, sesso: 'M' });
+  const jp3 = corpo.grassoPercentuale({ pliche: plicheUomo, protocollo: 'jp3', eta: 40, sesso: 'M' });
+  vero(Math.abs(jp7 - jp3) < 5, `attesi vicini, avuti ${jp7.toFixed(1)} e ${jp3.toFixed(1)}`);
+});
+
+prova('su un soggetto magro DW4 stima piu\u2019 grasso, come da letteratura', () => {
+  // Non e' un difetto: Durnin-Womersley e' tarato su popolazione generale e
+  // sovrastima sistematicamente su chi si allena. Se un giorno smettesse di
+  // farlo, vorrebbe dire che abbiamo rotto la formula.
+  const jp7 = corpo.grassoPercentuale({ pliche: plicheUomo, protocollo: 'jp7', eta: 40, sesso: 'M' });
+  const dw4 = corpo.grassoPercentuale({ pliche: plicheUomo, protocollo: 'dw4', eta: 40, sesso: 'M' });
+  vero(dw4 > jp7 + 5, `atteso DW4 molto sopra JP7, avuti ${dw4.toFixed(1)} e ${jp7.toFixed(1)}`);
+});
+
+prova('su un soggetto piu\u2019 grasso i protocolli si avvicinano', () => {
+  const grasse = { petto: 20, addome: 30, tricipite: 20, ascellare: 20,
+    sottoscapolare: 25, soprailiaca: 25, coscia: 25, bicipite: 12 };
+  const magro = corpo.confrontoProtocolli({ pliche: plicheUomo, eta: 40, sesso: 'M' }).map((x) => x.valore);
+  const grasso = corpo.confrontoProtocolli({ pliche: grasse, eta: 40, sesso: 'M' }).map((x) => x.valore);
+  const scarto = (a) => Math.max(...a) - Math.min(...a);
+  vero(scarto(grasso) < scarto(magro),
+    `atteso uno scarto minore sul soggetto grasso: ${scarto(grasso).toFixed(1)} contro ${scarto(magro).toFixed(1)}`);
+});
+
+prova('JP3 usa siti diversi per uomo e donna', () => {
+  const u = corpo.sitiDi('jp3', 'M');
+  const d = corpo.sitiDi('jp3', 'F');
+  uguale(u.join(','), 'petto,addome,coscia', 'uomo');
+  uguale(d.join(','), 'tricipite,soprailiaca,coscia', 'donna');
+});
+
+prova('manca un sito: non stima invece di inventare', () => {
+  const incomplete = { ...plicheUomo };
+  delete incomplete.coscia;
+  uguale(corpo.grassoPercentuale({ pliche: incomplete, protocollo: 'jp7', eta: 40, sesso: 'M' }), null, 'sito mancante');
+});
+
+prova('una plica a zero conta come mancante', () => {
+  const conZero = { ...plicheUomo, coscia: 0 };
+  uguale(corpo.grassoPercentuale({ pliche: conZero, protocollo: 'jp7', eta: 40, sesso: 'M' }), null, 'zero');
+});
+
+prova('senza età non stima: le equazioni correggono per età', () => {
+  uguale(corpo.grassoPercentuale({ pliche: plicheUomo, protocollo: 'jp7', eta: null, sesso: 'M' }), null, 'età mancante');
+});
+
+prova('a parità di pliche, più anni significa più grasso stimato', () => {
+  const giovane = corpo.grassoPercentuale({ pliche: plicheUomo, protocollo: 'jp7', eta: 25, sesso: 'M' });
+  const meno = corpo.grassoPercentuale({ pliche: plicheUomo, protocollo: 'jp7', eta: 55, sesso: 'M' });
+  vero(meno > giovane, `atteso ${meno} > ${giovane}`);
+});
+
+prova('DW4 ha bisogno del bicipite, JP7 no', () => {
+  const senzaBicipite = { ...plicheUomo };
+  delete senzaBicipite.bicipite;
+  vero(corpo.grassoPercentuale({ pliche: senzaBicipite, protocollo: 'jp7', eta: 40, sesso: 'M' }) !== null, 'JP7 deve funzionare');
+  uguale(corpo.grassoPercentuale({ pliche: senzaBicipite, protocollo: 'dw4', eta: 40, sesso: 'M' }), null, 'DW4 no');
+});
+
+/* ------------------------------------------------------------------------ */
+
+gruppo('Metabolismo');
+
+prova('Mifflin-St Jeor, uomo 80 kg 180 cm 40 anni', () => {
+  // 10*80 + 6.25*180 - 5*40 + 5 = 800 + 1125 - 200 + 5 = 1730
+  uguale(corpo.metabolismoBasale({ peso: 80, altezza: 180, eta: 40, sesso: 'M' }), 1730, 'basale uomo');
+});
+
+prova('la donna ha una costante diversa', () => {
+  // stesso conto, -161 invece di +5
+  uguale(corpo.metabolismoBasale({ peso: 80, altezza: 180, eta: 40, sesso: 'F' }), 1564, 'basale donna');
+});
+
+prova('il fabbisogno moltiplica per il livello di attività', () => {
+  const f = corpo.fabbisogno({ peso: 80, altezza: 180, eta: 40, sesso: 'M', attivita: 1.55 });
+  uguale(Math.round(f), Math.round(1730 * 1.55), 'fabbisogno');
+});
+
+prova('senza altezza o peso non calcola', () => {
+  uguale(corpo.metabolismoBasale({ peso: 0, altezza: 180, eta: 40, sesso: 'M' }), null, 'senza peso');
+  uguale(corpo.metabolismoBasale({ peso: 80, altezza: null, eta: 40, sesso: 'M' }), null, 'senza altezza');
+});
+
+/* ------------------------------------------------------------------------ */
+
+gruppo('Masse e classificazione');
+
+prova('massa grassa e magra sommano al peso', () => {
+  const m = corpo.masseDa(80, 15);
+  uguale(m.grassa, 12, 'grassa');
+  uguale(m.magra, 68, 'magra');
+});
+
+prova('classifica un uomo di 40 anni al 15%', () => {
+  uguale(corpo.classifica(15, 40, 'M'), 'Atletico', 'classe');
+});
+
+prova('la stessa percentuale classifica diversamente uomo e donna', () => {
+  const u = corpo.classifica(22, 30, 'M');
+  const d = corpo.classifica(22, 30, 'F');
+  vero(u !== d, `attese classi diverse, avute "${u}" e "${d}"`);
+});
+
+/* ------------------------------------------------------------------------ */
+
+gruppo('Valori sospetti');
+
+const misura = (peso, pliche = {}, circ = {}) => ({ peso, pliche, circonferenze: circ });
+
+prova('senza una misurazione precedente non segnala niente', () => {
+  uguale(corpo.valoriSospetti(misura(80), null).length, 0, 'nessuna');
+});
+
+prova('una variazione normale non viene segnalata', () => {
+  const fuori = corpo.valoriSospetti(misura(80.5, { addome: 12 }), misura(80, { addome: 11 }));
+  uguale(fuori.length, 0, 'normale');
+});
+
+prova('un salto di peso implausibile viene segnalato', () => {
+  const fuori = corpo.valoriSospetti(misura(95), misura(80));
+  uguale(fuori.length, 1, 'quante');
+  uguale(fuori[0].campo, 'peso', 'campo');
+});
+
+prova('una plica battuta male viene segnalata', () => {
+  // 12 -> 30: probabilmente due cifre invertite o il punto sbagliato
+  const fuori = corpo.valoriSospetti(misura(80, { addome: 30 }), misura(80, { addome: 12 }));
+  uguale(fuori.length, 1, 'quante');
+  uguale(fuori[0].campo, 'addome', 'campo');
+});
+
+prova('un campo lasciato in bianco non e\u2019 un crollo', () => {
+  // Vuoto diventa zero nella conversione, ma "non misurato" non e' "zero".
+  const fuori = corpo.valoriSospetti(misura(0, { addome: 12 }), misura(80, { addome: 12 }));
+  uguale(fuori.length, 0, 'peso non compilato');
+});
+
+prova('serve sia lo scarto assoluto sia quello relativo', () => {
+  // 2 -> 9 mm: relativamente enorme, ma in assoluto sotto la soglia di 8
+  const fuori = corpo.valoriSospetti(misura(80, { addome: 9 }), misura(80, { addome: 2 }));
+  uguale(fuori.length, 0, 'piccoli numeri non allarmano');
+});
+
+/* ------------------------------------------------------------------------ */
+
+gruppo('Età e tendenza');
+
+prova('calcola gli anni compiuti', () => {
+  uguale(corpo.eta('1990-06-15', new Date('2026-06-14')), 35, 'il giorno prima');
+  uguale(corpo.eta('1990-06-15', new Date('2026-06-15')), 36, 'il giorno stesso');
+});
+
+prova('una data assurda non produce un\'età', () => {
+  uguale(corpo.eta(''), null, 'vuota');
+  uguale(corpo.eta('non una data'), null, 'testo');
+});
+
+prova('la tendenza vuole almeno due punti', () => {
+  uguale(corpo.tendenza([{ data: '2026-01-01', valore: 20 }]), null, 'un punto solo');
+});
+
+prova('la tendenza misura la differenza fra primo e ultimo', () => {
+  const t = corpo.tendenza([
+    { data: '2026-01-01', valore: 20 },
+    { data: '2026-02-01', valore: 19 },
+    { data: '2026-03-01', valore: 18 },
+  ]);
+  uguale(t.delta, -2, 'delta');
+  uguale(t.quante, 3, 'quanti punti');
+  vero(t.settimane > 7 && t.settimane < 10, `attese circa 8 settimane, avute ${t.settimane}`);
+});
+
+prova('i punti senza valore vengono ignorati', () => {
+  const t = corpo.tendenza([
+    { data: '2026-01-01', valore: 20 },
+    { data: '2026-02-01', valore: null },
+    { data: '2026-03-01', valore: 18 },
+  ]);
+  uguale(t.quante, 2, 'quanti punti validi');
+  uguale(t.delta, -2, 'delta');
 });
 
 /* ======================================================================== */

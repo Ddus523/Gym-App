@@ -22,7 +22,7 @@ import { getExercise, eUnilaterale, eCorpoLibero } from './data.js';
 // La versione dello schema sta dentro, in `v`, cosi' i dati gia' salvati
 // vengono migrati invece di risultare invisibili sotto una chiave nuova.
 const KEY = 'palestra.v1';
-const SCHEMA = 7;
+const SCHEMA = 8;
 
 const vuoto = () => ({
   v: SCHEMA,
@@ -32,6 +32,15 @@ const vuoto = () => ({
     // 'off' | 'rpe'. Spento finche' non lo accende l'utente: chi non usa
     // l'RPE non deve trovarsi un campo in piu' sotto ogni esercizio.
     sforzo: 'off',
+
+    // v8: quello che serve alle equazioni della composizione corporea.
+    // Senza, nessuna stima puo' girare — ma il peso da solo si registra
+    // lo stesso, quindi non e' un requisito per usare la sezione.
+    profilo: { sesso: 'M', dataNascita: '', altezza: null, attivita: 1.375 },
+    protocolloPliche: 'jp7',
+    // Ogni quanti giorni ricordare di pesarsi. 0 = mai.
+    ricordaPesoOgni: 7,
+    ultimoPromemoriaPeso: null,
     // v7: l'allineamento delle modalita' gira una volta sola. Rifarlo a ogni
     // avvio rimetterebbe a "solo ripetizioni" un esercizio che l'utente ha
     // deliberatamente riportato a "peso x ripetizioni".
@@ -41,6 +50,8 @@ const vuoto = () => ({
   customExercises: [],
   routines: [],
   sessions: [],
+  // v8: peso, pliche e circonferenze nel tempo.
+  misure: [],
   active: null,
 });
 
@@ -188,17 +199,35 @@ function migra(data) {
     blocks: aBlocchiSessione(s),
   }));
 
+  // v8: le misurazioni del corpo, dalla piu' recente alla piu' vecchia.
+  const misure = (Array.isArray(data.misure) ? data.misure : [])
+    .filter((m) => m && m.data)
+    .map((m) => ({
+      id: m.id || uid(),
+      data: m.data,
+      peso: Number(m.peso) || null,
+      pliche: m.pliche && typeof m.pliche === 'object' ? m.pliche : {},
+      circonferenze: m.circonferenze && typeof m.circonferenze === 'object' ? m.circonferenze : {},
+      note: m.note || '',
+    }))
+    .sort((a, b) => String(b.data).localeCompare(String(a.data)));
+
   const active = data.active && typeof data.active === 'object'
     ? { ...data.active, blocks: aBlocchiSessione(data.active) }
     : null;
 
   return {
     v: SCHEMA,
-    settings: { ...base.settings, ...(data.settings || {}) },
+    settings: {
+      ...base.settings,
+      ...(data.settings || {}),
+      profilo: { ...base.settings.profilo, ...(data.settings?.profilo || {}) },
+    },
     groups,
     customExercises,
     routines,
     sessions,
+    misure,
     active,
   };
 }
@@ -585,6 +614,91 @@ export function allineaModalita() {
   state.settings = { ...state.settings, allineatoV7: true };
   salva();
   return { modalita, lati };
+}
+
+/* --- Misure del corpo ------------------------------------------------------ */
+
+/** Dalla piu' recente alla piu' vecchia. */
+export const getMisure = () => state.misure;
+
+/** Dalla piu' vecchia alla piu' recente: l'ordine che vogliono i grafici. */
+export const getMisureCronologiche = () => [...state.misure].reverse();
+
+export const getMisura = (id) => state.misure.find((m) => m.id === id) || null;
+
+/**
+ * La misurazione immediatamente precedente a una data.
+ *
+ * Serve al controllo dei valori sospetti: un dato si giudica anomalo solo
+ * rispetto a quello che c'era prima, non rispetto a una media.
+ */
+export function misuraPrecedenteA(data, escludiId = null) {
+  return getMisureCronologiche()
+    .filter((m) => m.id !== escludiId && String(m.data) < String(data))
+    .pop() || null;
+}
+
+export function saveMisura(misura) {
+  const pulita = {
+    id: misura.id || uid(),
+    data: misura.data,
+    peso: Number(misura.peso) || null,
+    // I campi lasciati in bianco non entrano: uno zero finto verrebbe letto
+    // come una plica di zero millimetri e falserebbe le stime.
+    pliche: soloNumeri(misura.pliche),
+    circonferenze: soloNumeri(misura.circonferenze),
+    note: (misura.note || '').trim(),
+  };
+  const i = state.misure.findIndex((m) => m.id === pulita.id);
+  if (i >= 0) state.misure[i] = pulita; else state.misure.push(pulita);
+  state.misure.sort((a, b) => String(b.data).localeCompare(String(a.data)));
+  salva();
+  return pulita;
+}
+
+const soloNumeri = (obj) => {
+  const fuori = {};
+  for (const [k, v] of Object.entries(obj || {})) {
+    const n = typeof v === 'string' ? parseNum(v) : Number(v);
+    if (Number.isFinite(n) && n > 0) fuori[k] = n;
+  }
+  return fuori;
+};
+
+export function deleteMisura(id) {
+  state.misure = state.misure.filter((m) => m.id !== id);
+  salva();
+}
+
+/** L'ultimo peso registrato, da qualunque misurazione. */
+export function ultimoPeso() {
+  const m = state.misure.find((x) => Number(x.peso) > 0);
+  return m ? { peso: m.peso, data: m.data } : null;
+}
+
+/**
+ * Se e' ora di ricordare all'utente di pesarsi.
+ *
+ * Conta dall'ultima PESATA, non dall'ultimo promemoria: se ti sei pesato
+ * ieri di tua iniziativa, non ha senso chiedertelo di nuovo domani.
+ */
+export function vaRicordatoIlPeso(adesso = new Date()) {
+  const ogni = state.settings.ricordaPesoOgni;
+  if (!ogni || ogni < 1) return false;
+
+  const ultimo = ultimoPeso();
+  const riferimento = ultimo?.data || state.settings.ultimoPromemoriaPeso;
+  // Mai pesato e mai avvisato: si aspetta che ci sia almeno un allenamento,
+  // altrimenti il promemoria arriva prima ancora di aver usato l'app.
+  if (!riferimento) return state.sessions.length > 0;
+
+  const giorni = Math.floor((adesso - new Date(riferimento)) / 86400000);
+  return giorni >= ogni;
+}
+
+export function segnaPromemoriaPeso(adesso = new Date()) {
+  state.settings = { ...state.settings, ultimoPromemoriaPeso: adesso.toISOString() };
+  salva();
 }
 
 /* --- Schede --------------------------------------------------------------- */
@@ -1081,6 +1195,7 @@ export function esporta() {
       customExercises: state.customExercises,
       routines: state.routines,
       sessions: state.sessions,
+      misure: state.misure,
     },
   };
 }
@@ -1113,6 +1228,7 @@ function validaBackup(obj) {
     ...d,
     groups: Array.isArray(d.groups) ? d.groups : [],
     customExercises: Array.isArray(d.customExercises) ? d.customExercises : [],
+    misure: Array.isArray(d.misure) ? d.misure : [],
   };
 }
 
@@ -1143,6 +1259,7 @@ export function importa(obj, mode = 'merge') {
   const nuoveSessioni = mancanti(d.sessions, state.sessions);
   const nuoviGruppi = mancanti(d.groups, state.groups);
   const nuoviEsercizi = mancanti(d.customExercises, state.customExercises);
+  const nuoveMisure = mancanti(d.misure, state.misure);
 
   state.groups = [...nuoviGruppi, ...state.groups];
   state.customExercises = [...nuoviEsercizi, ...state.customExercises];
@@ -1150,12 +1267,16 @@ export function importa(obj, mode = 'merge') {
   state.sessions = [...nuoveSessioni, ...state.sessions].sort(
     (a, b) => new Date(b.startedAt) - new Date(a.startedAt),
   );
+  state.misure = [...nuoveMisure, ...state.misure].sort(
+    (a, b) => String(b.data).localeCompare(String(a.data)),
+  );
   salva();
   return {
     routines: nuoveRoutine.length,
     sessions: nuoveSessioni.length,
     groups: nuoviGruppi.length,
     customExercises: nuoviEsercizi.length,
+    misure: nuoveMisure.length,
     mode,
   };
 }

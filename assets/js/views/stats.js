@@ -5,10 +5,47 @@ import * as modes from '../modes.js';
 import * as data from '../data.js';
 import * as store from '../store.js';
 import { creditFooter } from './catalog.js';
+import { renderCorpo } from './corpo.js';
 
 const SETTIMANE = 12;
 
+/*
+ * Due viste sotto la stessa scheda: l'allenamento e il corpo.
+ *
+ * Il corpo non ha una scheda sua in fondo perche' cinque sono gia' tante su
+ * un telefono stretto, e una sesta le renderebbe tutte illeggibili. Qui
+ * dentro sta bene: sono entrambi modi di guardare come sta andando.
+ */
 export function renderStats(root) {
+  let vista = 'allenamento';
+  const corpoRoot = el('div', { hidden: true });
+  const allenamentoRoot = el('div', {});
+
+  const linguette = el('div', { class: 'linguette' });
+  const bottone = (id, testo) => el('button', {
+    class: `linguetta ${vista === id ? 'is-attiva' : ''}`,
+    type: 'button', 'aria-pressed': String(vista === id),
+    'on:click': () => {
+      if (vista === id) return;
+      vista = id;
+      allenamentoRoot.hidden = vista !== 'allenamento';
+      corpoRoot.hidden = vista !== 'corpo';
+      if (vista === 'corpo' && !corpoRoot.childElementCount) renderCorpo(corpoRoot);
+      for (const b of linguette.children) {
+        const suo = b.dataset.vista === vista;
+        b.classList.toggle('is-attiva', suo);
+        b.setAttribute('aria-pressed', String(suo));
+      }
+    },
+    dataset: { vista: id },
+  }, [testo]);
+
+  linguette.append(bottone('allenamento', 'Allenamento'), bottone('corpo', 'Corpo'));
+  root.append(linguette, allenamentoRoot, corpoRoot);
+  renderAllenamento(allenamentoRoot);
+}
+
+function renderAllenamento(root) {
   const sessioni = store.getSessions();
 
   root.append(

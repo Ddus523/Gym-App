@@ -8,11 +8,12 @@
  */
 
 import {
-  el, icon, toast, modal, confirmModal, plural, fmtDate,
+  el, icon, toast, modal, confirmModal, plural, fmtDate, numField, parseNum,
 } from '../ui.js';
 import * as store from '../store.js';
 import * as audio from '../audio.js';
 import * as schermo from '../wakelock.js';
+import * as corpo from '../corpo.js';
 import { apriAiutoAggiornamento, mostraStorico } from '../update.js';
 import { VERSIONE } from '../changelog.js';
 import { mostraGuida } from '../guida.js';
@@ -122,6 +123,49 @@ export function renderSettings(root) {
     toast(intSchermo.checked ? 'Lo schermo resterà acceso' : 'Lo schermo si bloccherà come sempre', 'ok');
   });
 
+  /* --- Profilo: quello che serve alle stime del corpo --------------------- */
+
+  const prof = { ...impostazioni.profilo };
+  const salvaProfilo = () => store.setSettings({ profilo: { ...prof } });
+
+  const sesso = el('select', { class: 'select' });
+  sesso.append(el('option', { value: 'M', text: 'Uomo' }), el('option', { value: 'F', text: 'Donna' }));
+  sesso.value = prof.sesso === 'F' ? 'F' : 'M';
+  sesso.addEventListener('change', () => { prof.sesso = sesso.value; salvaProfilo(); });
+
+  const nascita = el('input', { class: 'input', type: 'date', value: prof.dataNascita || '' });
+  nascita.addEventListener('change', () => { prof.dataNascita = nascita.value; salvaProfilo(); });
+
+  const altezza = numField({ class: 'input', value: prof.altezza ? String(prof.altezza) : '', placeholder: 'cm' }, { decimali: false });
+  altezza.addEventListener('input', () => { prof.altezza = parseNum(altezza.value) || null; salvaProfilo(); });
+
+  const attivita = el('select', { class: 'select' });
+  for (const l of corpo.LIVELLI_ATTIVITA) {
+    attivita.append(el('option', { value: String(l.v), text: `${l.nome} — ${l.nota}` }));
+  }
+  attivita.value = String(prof.attivita || 1.375);
+  attivita.addEventListener('change', () => { prof.attivita = Number(attivita.value); salvaProfilo(); });
+
+  const protocollo = el('select', { class: 'select' });
+  for (const p of Object.values(corpo.PROTOCOLLI)) {
+    protocollo.append(el('option', { value: p.id, text: p.nome }));
+  }
+  protocollo.value = impostazioni.protocolloPliche || corpo.PROTOCOLLO_DEFAULT;
+  const notaProtocollo = el('p', { class: 'faint', style: 'margin:-6px 0 0;font-size:12.5px' });
+  const aggiornaProtocollo = () => {
+    notaProtocollo.textContent = corpo.PROTOCOLLI[protocollo.value]?.nota || '';
+  };
+  protocollo.addEventListener('change', () => {
+    store.setSettings({ protocolloPliche: protocollo.value });
+    aggiornaProtocollo();
+  });
+  aggiornaProtocollo();
+
+  const ricorda = numField({ class: 'input', value: String(impostazioni.ricordaPesoOgni ?? 7) }, { decimali: false });
+  ricorda.addEventListener('input', () => {
+    store.setSettings({ ricordaPesoOgni: Math.max(0, Math.min(90, parseNum(ricorda.value) || 0)) });
+  });
+
   const sforzoOn = el('input', { type: 'checkbox', class: 'switch__input' });
   sforzoOn.checked = impostazioni.sforzo === 'rpe';
   sforzoOn.addEventListener('change', () => {
@@ -139,6 +183,36 @@ export function renderSettings(root) {
   });
 
   root.append(
+    el('div', { class: 'section' }, [
+      el('div', { class: 'section__head' }, [el('h2', { text: 'Il tuo profilo' })]),
+      el('div', { class: 'panel' }, [
+        el('p', { class: 'faint', style: 'margin:0 0 14px;font-size:13px' }, [
+          'Serve alle stime della sezione Corpo: senza questi dati le formule non possono girare. ',
+          el('b', { text: 'Restano su questo dispositivo' }),
+          ', come tutto il resto — non vengono spediti da nessuna parte.',
+        ]),
+        el('div', { class: 'filters' }, [
+          el('label', { class: 'field' }, [el('span', { text: 'Sesso' }), sesso]),
+          el('label', { class: 'field' }, [el('span', { text: 'Data di nascita' }), nascita]),
+          el('label', { class: 'field' }, [el('span', { text: 'Altezza (cm)' }), altezza]),
+        ]),
+        el('p', { class: 'faint', style: 'margin:-6px 0 14px;font-size:12.5px' }, [
+          'Il sesso e l’età entrano nelle equazioni con coefficienti diversi: senza, il risultato non sarebbe approssimato ma sbagliato.',
+        ]),
+        el('label', { class: 'field', style: 'margin-bottom:14px' }, [
+          el('span', { text: 'Quanto ti muovi' }), attivita,
+        ]),
+        el('label', { class: 'field' }, [el('span', { text: 'Metodo per le pliche' }), protocollo]),
+        notaProtocollo,
+        el('label', { class: 'field', style: 'margin:18px 0 0;max-width:260px' }, [
+          el('span', { text: 'Ricordami di pesarmi ogni (giorni)' }), ricorda,
+        ]),
+        el('p', { class: 'faint', style: 'margin:6px 0 0;font-size:12.5px' }, [
+          '0 per non ricevere nessun promemoria. Il conto parte dall’ultima pesata, non dall’ultimo avviso.',
+        ]),
+      ]),
+    ]),
+
     el('div', { class: 'section' }, [
       el('div', { class: 'section__head' }, [el('h2', { text: 'Preferenze' })]),
       el('div', { class: 'panel' }, [

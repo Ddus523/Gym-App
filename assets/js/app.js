@@ -12,6 +12,7 @@ import * as store from './store.js';
 import * as audio from './audio.js';
 import { osservaAggiornamenti, mostraNovitaSeNuove } from './update.js';
 import { mostraGuidaSePrimaVolta } from './guida.js';
+import { promemoriaPeso } from './views/corpo.js';
 import { renderCatalog, renderExercise } from './views/catalog.js';
 import { renderRoutines, renderRoutine } from './views/routines.js';
 import { renderSession, setRerender } from './views/session.js';
@@ -160,8 +161,15 @@ async function avvia() {
   // prima volta non ha novita' da leggere, ha un'app da capire.
   const st = store.getState();
   const haDati = st.routines.length > 0 || st.sessions.length > 0;
-  if (!haDati) mostraGuidaSePrimaVolta(haDati);
-  else mostraNovitaSeNuove();
+  if (!haDati) {
+    mostraGuidaSePrimaVolta(haDati);
+    return;
+  }
+  mostraNovitaSeNuove();
+
+  // Il promemoria della pesata non deve mai accavallarsi al riquadro delle
+  // novita': se c'e' quello, aspetta il prossimo avvio.
+  if (!document.querySelector('.update-overlay')) promemoriaPeso();
 }
 
 // Se l'utente chiude la pagina con un allenamento aperto, avvisalo: i dati

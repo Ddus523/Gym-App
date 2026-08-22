@@ -7,9 +7,23 @@
  * dopo un aggiornamento.
  */
 
-export const VERSIONE = '1.9.0';
+export const VERSIONE = '2.0.0';
 
 export const NOVITA = [
+  {
+    versione: '2.0.0',
+    data: '2026-08-22',
+    titolo: 'La sezione del corpo',
+    voci: [
+      'Dentro Statistiche c\'è una seconda linguetta, Corpo: peso, pliche e circonferenze nel tempo.',
+      'Tre metodi per stimare la massa grassa dalle pliche (Jackson-Pollock a 7 e a 3, Durnin-Womersley a 4), con il confronto fra i tre sulla stessa misurazione. Ogni sito di misurazione si porta dietro la spiegazione di dove pinzare e come.',
+      'Metabolismo basale e fabbisogno giornaliero, calcolati anche solo dal peso, senza bisogno delle pliche.',
+      'In primo piano non c\'è la percentuale ma quanto è cambiata nel tempo: la differenza fra due misure fatte con lo stesso metodo è molto più affidabile di ciascuna presa da sola.',
+      'Se un valore si discosta troppo dalla volta precedente, l\'app te lo segnala mentre lo scrivi: una plica battuta male non si vede, ma sballa la stima per mesi.',
+      'Un promemoria ogni tanto per pesarti, con scritto quando conviene farlo — la mattina, dopo la prima minzione. Ogni quanto lo decidi tu nelle impostazioni, e si può spegnere.',
+      'Nelle impostazioni c\'è il tuo profilo (sesso, data di nascita, altezza, quanto ti muovi): serve alle formule e resta su questo dispositivo come tutto il resto.',
+    ],
+  },
   {
     versione: '1.9.0',
     data: '2026-08-22',
