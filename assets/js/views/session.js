@@ -260,14 +260,17 @@ const numerizza = (s) => ({
  * al primo allenamento non c'e' niente da suggerire.
  */
 function calcolaSuggerimento(sessione, entry) {
-  const precedente = store.ultimaEsecuzione(entry.exId, sessione.routineId);
-  if (!precedente) return null;
+  // Lo storico e non piu' la sola ultima volta: per accorgersi che ti sei
+  // bloccato servono le ultime volte, e il motore ora ricalcola tutto da
+  // qui invece di leggere contatori salvati sulla voce.
+  const storico = store.storicoEsecuzioni(entry.exId, sessione.routineId);
+  if (!storico.length) return null;
 
   const ex = data.getExercise(entry.exId);
   const prog = store.progressioneDi(entry, sessione.groupId);
 
   return prg.suggerisci({
-    precedente,
+    storico,
     prog,
     equipment: ex?.e,
     mode: entry.mode,
@@ -400,6 +403,41 @@ function tendinaRipetizioni(serie, range, onChange, perLato = false) {
   return sel;
 }
 
+/* --- Sforzo percepito ------------------------------------------------------ */
+
+/**
+ * RPE sull'ultima serie di un esercizio.
+ *
+ * Solo l'ultima, e non tutte: e' quella a dire davvero quanto era pesante,
+ * e chiederlo a ogni serie significherebbe tre o quattro tocchi in piu' per
+ * esercizio a ogni allenamento.
+ *
+ * Il valore NON influenza ne' la progressione ne' i massimali: e' un
+ * appunto su come e' andata, non un ingranaggio. La scala viaggia insieme al
+ * numero, cosi' un 8 registrato oggi resta leggibile anche se un domani si
+ * aggiungesse il RIR accanto.
+ */
+function selettoreSforzo(serie, salva) {
+  const sel = el('select', { class: 'sforzo-sel', 'aria-label': 'Sforzo percepito (RPE)' });
+  sel.append(el('option', { value: '', text: 'RPE —' }));
+  for (let v = 6; v <= 10; v += 0.5) {
+    const testo = Number.isInteger(v) ? String(v) : String(v).replace('.', ',');
+    sel.append(el('option', { value: String(v), text: `RPE ${testo}` }));
+  }
+  sel.value = serie.rpe != null ? String(serie.rpe) : '';
+  sel.addEventListener('change', () => {
+    if (sel.value) {
+      serie.rpe = Number(sel.value);
+      serie.scalaSforzo = 'rpe';
+    } else {
+      delete serie.rpe;
+      delete serie.scalaSforzo;
+    }
+    salva();
+  });
+  return el('div', { class: 'sforzo' }, [sel]);
+}
+
 /* --- Riga di una serie ----------------------------------------------------- */
 
 /**
@@ -409,7 +447,7 @@ function tendinaRipetizioni(serie, range, onChange, perLato = false) {
  */
 function rigaSerie({
   entry, serie, indice, etichetta, salva, aggiornaTesta, alCompletamento,
-  suggerito, suRipropaga,
+  suggerito, suRipropaga, ultimaSerie = false,
 }) {
   const campi = modes.modo(entry.mode).campi;
   const riga = el('div', { class: `setrow ${serie.done ? 'is-done' : ''}` });
@@ -558,6 +596,9 @@ function rigaSerie({
   );
 
   disegnaSotto();
+  if (ultimaSerie && store.getSettings().sforzo === 'rpe') {
+    sotto.append(selettoreSforzo(serie, salva));
+  }
   return { riga, sotto, inputs, campi };
 }
 
@@ -584,6 +625,7 @@ function bloccoSingolo(sessione, b, bi, ridisegnaTutto, aggiornaTesta) {
       const { riga, sotto } = rigaSerie({
         entry, serie, indice: i, etichetta: `serie ${i + 1}`, salva, aggiornaTesta,
         suggerito, suRipropaga: disegna,
+        ultimaSerie: i === entry.sets.length - 1,
         alCompletamento: () => {
           // Dopo l'ultima serie il recupero e' quello verso il prossimo
           // esercizio, che di solito e' piu' corto: passare al complementare

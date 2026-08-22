@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prove — motore di progressione</title>
+<style>
+  :root { color-scheme: dark; }
+  body {
+    margin: 0; padding: 24px; background: #101310; color: #e6ebe4;
+    font: 15px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: #8b958b; margin: 0 0 22px; font-size: 13px; }
+  #esito { padding: 12px 16px; border-left: 3px solid #666; margin-bottom: 20px; font-weight: 600; }
+  #esito.ok { border-color: #9ede4f; color: #9ede4f; }
+  #esito.ko { border-color: #ff6b6b; color: #ff6b6b; }
+  .gruppo { margin: 18px 0 6px; color: #7fb0ca; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
+  .caso { padding: 5px 0 5px 22px; position: relative; border-bottom: 1px solid #1e241e; }
+  .caso::before { position: absolute; left: 0; }
+  .caso.ok::before { content: "OK"; color: #9ede4f; font-size: 11px; top: 7px; }
+  .caso.ko::before { content: "KO"; color: #ff6b6b; font-size: 11px; top: 7px; }
+  .caso.ko { color: #ff9c9c; }
+  .perche { display: block; color: #8b958b; font-size: 12.5px; padding-left: 2px; }
+</style>
+</head>
+<body>
+
+<h1>Prove del motore di progressione</h1>
+<p class="sub">
+  Girano qui dentro, senza installare niente: il motore è un modulo ES e questa
+  pagina lo importa così com'è. Aprila con un server locale
+  (<code>python3 tools/serve.py</code>) e guarda la riga qui sotto.
+</p>
+
+<div id="esito">esecuzione…</div>
+<div id="elenco"></div>
+
+<script type="module">
+import * as prg from '../assets/js/progression.js';
+
+/* --- Un minimo di impalcatura, scritta a mano ---------------------------- */
+
+const elenco = document.getElementById('elenco');
+let passate = 0;
+let fallite = 0;
+
+const gruppo = (nome) => {
+  const d = document.createElement('div');
+  d.className = 'gruppo';
+  d.textContent = nome;
+  elenco.append(d);
+};
+
+function prova(nome, fn) {
+  const riga = document.createElement('div');
+  riga.className = 'caso';
+  riga.textContent = nome;
+  try {
+    fn();
+    riga.classList.add('ok');
+    passate += 1;
+  } catch (err) {
+    riga.classList.add('ko');
+    const perche = document.createElement('span');
+    perche.className = 'perche';
+    perche.textContent = err.message;
+    riga.append(perche);
+    fallite += 1;
+  }
+  elenco.append(riga);
+}
+
+const uguale = (avuto, atteso, che = '') => {
+  if (avuto !== atteso) {
+    throw new Error(`${che || 'valore'}: atteso ${JSON.stringify(atteso)}, avuto ${JSON.stringify(avuto)}`);
+  }
+};
+const vero = (v, che) => { if (!v) throw new Error(`${che}: atteso vero`); };
+const falso = (v, che) => { if (v) throw new Error(`${che}: atteso falso`); };
+const contiene = (testo, pezzo) => {
+  if (!String(testo).includes(pezzo)) {
+    throw new Error(`atteso un testo con "${pezzo}", avuto "${testo}"`);
+  }
+};
+
+/* --- Fabbriche per gli scenari ------------------------------------------- */
+
+const GIORNO = 86400000;
+const giorniFa = (n) => new Date(Date.now() - n * GIORNO).toISOString();
+
+/** Un'esecuzione passata: n serie tutte alle stesse ripetizioni. */
+const esec = ({ peso, reps, serie = 3, obiettivo = '8-12', quandoGiorniFa = 7 }) => ({
+  date: giorniFa(quandoGiorniFa),
+  mode: 'weight_reps',
+  weight: peso,
+  reps,
+  seconds: 0,
+  targetReps: obiettivo,
+  sets: Array.from({ length: serie }, () => ({ weight: peso, reps, seconds: 0 })),
+});
+
+/** Un'esecuzione con ripetizioni diverse serie per serie. */
+const esecSerie = ({ peso, reps, obiettivo = '8-12', quandoGiorniFa = 7 }) => ({
+  date: giorniFa(quandoGiorniFa),
+  mode: 'weight_reps',
+  weight: peso,
+  reps: Math.max(...reps),
+  seconds: 0,
+  targetReps: obiettivo,
+  sets: reps.map((r) => ({ weight: peso, reps: r, seconds: 0 })),
+});
+
+const range = (t) => prg.rangeRipetizioni(t);
+
+/* ======================================================================== */
+
+gruppo('Obiettivo di ripetizioni');
+
+prova('legge un intervallo "8-12"', () => {
+  uguale(range('8-12').min, 8, 'min');
+  uguale(range('8-12').max, 12, 'max');
+});
+
+prova('legge un numero secco "5"', () => {
+  uguale(range('5').min, 5, 'min');
+  uguale(range('5').max, 5, 'max');
+});
+
+prova('legge il trattino lungo "8–12"', () => {
+  uguale(range('8–12').min, 8, 'min');
+});
+
+prova('senza obiettivo ritorna null', () => {
+  uguale(range(''), null, 'vuoto');
+  uguale(range('a caso'), null, 'testo');
+});
+
+/* ------------------------------------------------------------------------ */
+
+gruppo('Arrotondamento ai dischi che esistono');
+
+prova('il bilanciere sale di 2,5 in 2,5', () => {
+  uguale(prg.arrotonda(61.5, 'barbell'), 62.5, 'barbell 61,5');
+  uguale(prg.arrotonda(60.1, 'barbell'), 60, 'barbell 60,1');
+});
+
+prova('i manubri salgono di 2 in 2', () => {
+  uguale(prg.arrotonda(11.4, 'dumbbell'), 12, 'dumbbell');
+});
+
+prova('le macchine salgono di 5 in 5', () => {
+  uguale(prg.arrotonda(47, 'leverage machine'), 45, 'macchina');
+});
+
+prova('non scende mai sotto zero', () => {
+  uguale(prg.arrotonda(-10, 'barbell'), 0, 'negativo');
+});
+
+/* ------------------------------------------------------------------------ */
+
+gruppo('Massimale stimato');
+
+prova('Epley su 100 x 5', () => {
+  uguale(Math.round(prg.stima1RM(100, 5) * 100) / 100, 116.67, '100x5');
+});
+
+prova('si rifiuta oltre le 12 ripetizioni', () => {
+  uguale(prg.stima1RM(100, 13), null, '13 rip.');
+  vero(prg.stima1RM(100, 12) !== null, '12 rip. deve valere');
+});
+
+prova('senza peso o senza ripetizioni non stima', () => {
+  uguale(prg.stima1RM(0, 5), null, 'peso zero');
+  uguale(prg.stima1RM(100, 0), null, 'rip. zero');
+});
+
+/* ------------------------------------------------------------------------ */
+
+gruppo('Letture derivate dallo storico');
+
+prova('chiuseInCima vuole TUTTE le serie in cima', () => {
+  vero(prg.chiuseInCima(esec({ peso: 60, reps: 12 }), range('8-12')), 'tutte a 12');
+  falso(prg.chiuseInCima(esecSerie({ peso: 60, reps: [12, 12, 10] }), range('8-12')), 'una a 10');
+});
+
+prova('mancato scatta se una serie sta sotto il minimo', () => {
+  falso(prg.mancato(esec({ peso: 60, reps: 8 }), range('8-12')), 'tutte a 8');
+  vero(prg.mancato(esecSerie({ peso: 60, reps: [8, 8, 7] }), range('8-12')), 'una a 7');
+});
+
+prova('giudica con l\'obiettivo di ALLORA, non con quello di oggi', () => {
+  // Svolta con obiettivo 5, oggi l'obiettivo e' 8: non deve diventare
+  // retroattivamente un fallimento.
+  const vecchia = esec({ peso: 60, reps: 5, obiettivo: '5' });
+  falso(prg.mancato(vecchia, range('8-12')), 'obiettivo storico');
+});
+
+prova('i fallimenti di fila si contano solo allo stesso carico', () => {
+  const storico = [
+    esec({ peso: 60, reps: 7, quandoGiorniFa: 3 }),
+    esec({ peso: 60, reps: 7, quandoGiorniFa: 10 }),
+    esec({ peso: 55, reps: 7, quandoGiorniFa: 17 }),   // carico diverso: stop
+  ];
+  uguale(prg.fallimentiConsecutivi(storico, range('8-12')), 2, 'due a 60 kg');
+});
+
+prova('dopo uno scarico il conto riparte da solo', () => {
+  // E' il pezzo che sostituisce il contatore salvato: il carico e' sceso,
+  // quindi la storia precedente non conta piu'.
+  const storico = [
+    esec({ peso: 55, reps: 8, quandoGiorniFa: 3 }),    // riuscita al nuovo carico
+    esec({ peso: 60, reps: 7, quandoGiorniFa: 10 }),
+    esec({ peso: 60, reps: 7, quandoGiorniFa: 17 }),
+  ];
+  uguale(prg.fallimentiConsecutivi(storico, range('8-12')), 0, 'riparte');
+});
+
+/* ------------------------------------------------------------------------ */
+
+gruppo('Doppia progressione');
+
+const doppia = { model: 'double', deloadEveryWeeks: 0, autoDeload: false };
+
+prova('range chiuso: sale di un incremento e riparte dal fondo', () => {
+  const s = prg.suggerisci({
+    storico: [esec({ peso: 60, reps: 12 })],
+    prog: doppia, equipment: 'barbell', mode: 'weight_reps', repRange: range('8-12'),
+  });
+  uguale(s.weight, 62.5, 'peso');
+  uguale(s.reps, 8, 'ripetizioni');
+  contiene(s.motivo, 'si sale');
+});
+
+prova('range non chiuso: resta fermo e lo dice', () => {
+  const s = prg.suggerisci({
+    storico: [esecSerie({ peso: 60, reps: [12, 12, 10] })],
+    prog: doppia, equipment: 'barbell', mode: 'weight_reps', repRange: range('8-12'),
+  });
+  uguale(s.weight, 60, 'peso');
+  contiene(s.motivo, 'chiudi il range');
+});
+
+/* ------------------------------------------------------------------------ */
+
+gruppo('Scarico automatico');
+
+const conAuto = {
+  model: 'double', deloadEveryWeeks: 0,
+  autoDeload: true, stalloDopo: 2, stalloTaglioPct: 10,
+};
+
+prova('un solo fallimento non fa scaricare', () => {
+  const s = prg.suggerisci({
+    storico: [esec({ peso: 100, reps: 7 }), esec({ peso: 100, reps: 10, quandoGiorniFa: 14 })],
+    prog: conAuto, equipment: 'barbell', mode: 'weight_reps', repRange: range('8-12'),
+  });
+  uguale(s.weight, 100, 'peso invariato');
+});
+
+prova('due fallimenti di fila tagliano il 10%', () => {
+  const s = prg.suggerisci({
+    storico: [
+      esec({ peso: 100, reps: 7, quandoGiorniFa: 3 }),
+      esec({ peso: 100, reps: 7, quandoGiorniFa: 10 }),
+    ],
+    prog: conAuto, equipment: 'barbell', mode: 'weight_reps', repRange: range('8-12'),
+  });
+  uguale(s.weight, 90, 'meno 10% arrotondato');
+  contiene(s.motivo, 'sotto');
+});
+
+prova('spento, non scarica mai', () => {
+  const s = prg.suggerisci({
+    storico: [
+      esec({ peso: 100, reps: 7, quandoGiorniFa: 3 }),
+      esec({ peso: 100, reps: 7, quandoGiorniFa: 10 }),
+    ],
+    prog: { ...conAuto, autoDeload: false },
+    equipment: 'barbell', mode: 'weight_reps', repRange: range('8-12'),
+  });
+  uguale(s.weight, 100, 'peso invariato');
+});
+
+prova('non scarica dove non c\'e\' un carico da togliere', () => {
+  const aCorpoLibero = {
+    date: giorniFa(3), mode: 'reps', weight: 0, reps: 7, seconds: 0,
+    targetReps: '8-12', sets: [{ weight: 0, reps: 7 }, { weight: 0, reps: 7 }],
+  };
+  const s = prg.suggerisci({
+    storico: [aCorpoLibero, { ...aCorpoLibero, date: giorniFa(10) }],
+    prog: { ...conAuto, model: 'reps' },
+    equipment: 'body weight', mode: 'reps', repRange: range('8-12'),
+  });
+  uguale(s.weight, 0, 'nessun peso');
+  contiene(s.motivo, 'chiudi il range');
+});
+
+prova('la settimana di scarico ha la precedenza sullo stallo', () => {
+  const prog = {
+    ...conAuto, deloadEveryWeeks: 1, deloadLoadPct: 50,
+    startedAt: giorniFa(2),
+  };
+  const s = prg.suggerisci({
+    storico: [
+      esec({ peso: 100, reps: 7, quandoGiorniFa: 3 }),
+      esec({ peso: 100, reps: 7, quandoGiorniFa: 10 }),
+    ],
+    prog, equipment: 'barbell', mode: 'weight_reps', repRange: range('8-12'),
+  });
+  contiene(s.motivo, 'scarico');
+  uguale(s.weight, 50, 'taglio della settimana di scarico, non quello dello stallo');
+});
+
+/* ------------------------------------------------------------------------ */
+
+gruppo('Greyskull LP');
+
+const grey = {
+  model: 'greyskull', deloadEveryWeeks: 0, autoDeload: false,
+};
+
+prova('obiettivo raggiunto sull\'ultima serie: un incremento', () => {
+  const s = prg.suggerisci({
+    storico: [esecSerie({ peso: 60, reps: [5, 5, 5], obiettivo: '5' })],
+    prog: grey, equipment: 'barbell', mode: 'weight_reps', repRange: range('5'),
+  });
+  uguale(s.weight, 62.5, 'peso');
+  contiene(s.motivo, 'si sale');
+});
+
+prova('ultima serie doppiata: salto doppio', () => {
+  const s = prg.suggerisci({
+    storico: [esecSerie({ peso: 60, reps: [5, 5, 10], obiettivo: '5' })],
+    prog: grey, equipment: 'barbell', mode: 'weight_reps', repRange: range('5'),
+  });
+  uguale(s.weight, 65, 'due incrementi');
+  contiene(s.motivo, 'doppio');
+});
+
+prova('ultima serie corta: resta fermo', () => {
+  const s = prg.suggerisci({
+    storico: [esecSerie({ peso: 60, reps: [5, 5, 4], obiettivo: '5' })],
+    prog: grey, equipment: 'barbell', mode: 'weight_reps', repRange: range('5'),
+  });
+  uguale(s.weight, 60, 'peso');
+  contiene(s.motivo, 'arriva a 5');
+});
+
+prova('conta l\'ULTIMA serie, non la migliore', () => {
+  // Serie forte in mezzo, ultima corta: non deve salire.
+  const s = prg.suggerisci({
+    storico: [esecSerie({ peso: 60, reps: [5, 12, 3], obiettivo: '5' })],
+    prog: grey, equipment: 'barbell', mode: 'weight_reps', repRange: range('5'),
+  });
+  uguale(s.weight, 60, 'peso');
+});
+
+/* ------------------------------------------------------------------------ */
+
+gruppo('Progressione a ripetizioni (corpo libero)');
+
+const aReps = {
+  model: 'reps', deloadEveryWeeks: 0, autoDeload: false, repsMax: 15, serieMax: 5,
+};
+const esecLibero = ({ reps, serie = 3, obiettivo = '8-12', quandoGiorniFa = 7 }) => ({
+  date: giorniFa(quandoGiorniFa), mode: 'reps', weight: 0, reps, seconds: 0,
+  targetReps: obiettivo,
+  sets: Array.from({ length: serie }, () => ({ weight: 0, reps })),
+});
+
+prova('range chiuso: una ripetizione in piu’', () => {
+  const s = prg.suggerisci({
+    storico: [esecLibero({ reps: 12 })],
+    prog: aReps, equipment: 'body weight', mode: 'reps', repRange: range('8-12'),
+  });
+  uguale(s.reps, 13, 'ripetizioni');
+  contiene(s.motivo, 'una ripetizione');
+});
+
+prova('oltre la soglia: aggiungi una serie', () => {
+  const s = prg.suggerisci({
+    storico: [esecLibero({ reps: 15, obiettivo: '15' })],
+    prog: aReps, equipment: 'body weight', mode: 'reps', repRange: range('15'),
+  });
+  uguale(s.reps, 15, 'ripetizioni ferme');
+  contiene(s.motivo, 'aggiungi una serie');
+});
+
+prova('soglia e serie al massimo: il consiglio onesto', () => {
+  const s = prg.suggerisci({
+    storico: [esecLibero({ reps: 15, serie: 5, obiettivo: '15' })],
+    prog: aReps, equipment: 'body weight', mode: 'reps', repRange: range('15'),
+  });
+  contiene(s.motivo, 'mettiti un peso');
+});
+
+/* ------------------------------------------------------------------------ */
+
+gruppo('Percentuale a tempo, ricalcolata dalle date');
+
+prova('nessuno scatto maturato: resta fermo', () => {
+  const prog = {
+    model: 'percent', everyWeeks: 2, percent: 2.5,
+    deloadEveryWeeks: 0, autoDeload: false, startedAt: giorniFa(3),
+  };
+  const s = prg.suggerisci({
+    storico: [esec({ peso: 60, reps: 10, quandoGiorniFa: 2 })],
+    prog, equipment: 'barbell', mode: 'weight_reps', repRange: range('8-12'),
+  });
+  uguale(s.weight, 60, 'peso');
+});
+
+prova('uno scatto maturato dall\'ultima volta: sale', () => {
+  // Ciclo iniziato 15 giorni fa (settimana 2), ultima seduta 12 giorni fa
+  // (settimana 0). Con everyWeeks 2, alla settimana 2 e' maturato uno scatto.
+  const prog = {
+    model: 'percent', everyWeeks: 2, percent: 2.5,
+    deloadEveryWeeks: 0, autoDeload: false, startedAt: giorniFa(15),
+  };
+  const s = prg.suggerisci({
+    storico: [esec({ peso: 60, reps: 10, quandoGiorniFa: 12 })],
+    prog, equipment: 'barbell', mode: 'weight_reps', repRange: range('8-12'),
+  });
+  vero(s.weight > 60, `atteso oltre 60, avuto ${s.weight}`);
+  contiene(s.motivo, 'progressione');
+});
+
+prova('lo scatto non si ripete due volte nella stessa settimana', () => {
+  const prog = {
+    model: 'percent', everyWeeks: 2, percent: 2.5,
+    deloadEveryWeeks: 0, autoDeload: false, startedAt: giorniFa(15),
+  };
+  // Ultima seduta gia' dentro la settimana 2: lo scatto e' gia' stato preso.
+  const s = prg.suggerisci({
+    storico: [esec({ peso: 62.5, reps: 10, quandoGiorniFa: 1 })],
+    prog, equipment: 'barbell', mode: 'weight_reps', repRange: range('8-12'),
+  });
+  uguale(s.weight, 62.5, 'peso invariato');
+});
+
+/* ------------------------------------------------------------------------ */
+
+gruppo('Casi limite');
+
+prova('senza storico non propone niente', () => {
+  const s = prg.suggerisci({
+    storico: [], prog: doppia, equipment: 'barbell', mode: 'weight_reps', repRange: range('8-12'),
+  });
+  uguale(s.weight, null, 'peso');
+  uguale(s.motivo, null, 'motivo');
+});
+
+prova('modello "nessuna": ripropone la volta scorsa', () => {
+  const s = prg.suggerisci({
+    storico: [esec({ peso: 60, reps: 10 })],
+    prog: { model: 'none', deloadEveryWeeks: 0, autoDeload: false },
+    equipment: 'barbell', mode: 'weight_reps', repRange: range('8-12'),
+  });
+  uguale(s.weight, 60, 'peso');
+  contiene(s.motivo, 'come la volta scorsa');
+});
+
+prova('senza obiettivo scritto non inventa fallimenti', () => {
+  const senzaObiettivo = esec({ peso: 100, reps: 3, obiettivo: '' });
+  const s = prg.suggerisci({
+    storico: [senzaObiettivo, { ...senzaObiettivo, date: giorniFa(14) }],
+    prog: conAuto, equipment: 'barbell', mode: 'weight_reps', repRange: null,
+  });
+  uguale(s.weight, 100, 'peso invariato');
+});
+
+/* ======================================================================== */
+
+const esito = document.getElementById('esito');
+esito.className = fallite === 0 ? 'ok' : 'ko';
+esito.textContent = fallite === 0
+  ? `Tutte passate: ${passate} prove.`
+  : `${fallite} fallite su ${passate + fallite}.`;
+</script>
+
+</body>
+</html>

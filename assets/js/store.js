@@ -12,7 +12,7 @@ import { MODO_DEFAULT, modo, volumeSerie, secondiSerie } from './modes.js';
 import { aGiri, quanteSottoRighe, ereditaPeso, escludiDalVolume } from './techniques.js';
 import {
   PROGRESSIONE_DEFAULT, normalizza as normProg, settimanaCorrente, eScarico,
-  scattiMaturati, suggerisci, stima1RM,
+  suggerisci, stima1RM, rangeRipetizioni as parseRange,
 } from './progression.js';
 // data.js non importa nulla, quindi questa dipendenza non crea cicli: gli
 // esercizi personalizzati ci arrivano da app.js, non da qui.
@@ -29,6 +29,9 @@ const vuoto = () => ({
   settings: {
     unit: 'kg', restDefault: 90, sound: true, countdown: 10,
     schermoAcceso: true,
+    // 'off' | 'rpe'. Spento finche' non lo accende l'utente: chi non usa
+    // l'RPE non deve trovarsi un campo in piu' sotto ogni esercizio.
+    sforzo: 'off',
     // v7: l'allineamento delle modalita' gira una volta sola. Rifarlo a ogni
     // avvio rimetterebbe a "solo ripetizioni" un esercizio che l'utente ha
     // deliberatamente riportato a "peso x ripetizioni".
@@ -459,6 +462,47 @@ export function statoGruppo(groupId) {
 /* --- Lavoro precedente su un esercizio ------------------------------------ */
 
 /**
+ * Le ultime esecuzioni di un esercizio, dalla piu' recente alla piu' vecchia.
+ *
+ * E' quello che serve al motore di progressione ora che ricalcola invece di
+ * fidarsi dei contatori: per capire se ti sei bloccato non basta l'ultima
+ * volta, servono le ultime volte. `targetReps` viaggia con ogni esecuzione
+ * perche' l'obiettivo puo' essere cambiato nel frattempo, e una seduta va
+ * giudicata con l'obiettivo che aveva allora.
+ *
+ * Si guarda prima dentro la stessa scheda: lo stesso esercizio in due schede
+ * diverse ha spesso obiettivi diversi (5 pesanti in una, 12 leggeri
+ * nell'altra), e mescolarli darebbe suggerimenti sbagliati. Solo se non
+ * trova nulla allarga a tutto lo storico.
+ */
+export function storicoEsecuzioni(exId, routineId = null, quante = 6) {
+  const raccogli = (soloScheda) => {
+    const fuori = [];
+    for (const s of state.sessions) {
+      if (soloScheda && s.routineId !== routineId) continue;
+      for (const e of entriesDi(s)) {
+        if (e.exId !== exId || !e.sets.length) continue;
+        const migliore = migliorSerieTra(e.sets, e.mode) || e.sets[0];
+        fuori.push({
+          date: s.endedAt || s.startedAt,
+          mode: e.mode,
+          weight: migliore.weight,
+          reps: migliore.reps,
+          seconds: migliore.seconds,
+          sets: e.sets,
+          targetReps: e.targetReps || '',
+          tutteInCima: e.tutteInCima === true,
+        });
+        if (fuori.length >= quante) return fuori;
+      }
+    }
+    return fuori;
+  };
+  const dentro = routineId ? raccogli(true) : [];
+  return dentro.length ? dentro : raccogli(false);
+}
+
+/**
  * Com'e' andata l'ultima volta su questo esercizio.
  *
  * Cerca prima dentro la stessa scheda: lo stesso esercizio in due schede
@@ -466,32 +510,6 @@ export function statoGruppo(groupId) {
  * nell'altra), e mescolarli darebbe suggerimenti sbagliati. Solo se non
  * trova nulla allarga a tutto lo storico.
  */
-export function ultimaEsecuzione(exId, routineId = null) {
-  const cerca = (filtro) => {
-    for (const s of state.sessions) {
-      if (filtro && s.routineId !== routineId) continue;
-      for (const e of entriesDi(s)) {
-        if (e.exId !== exId || !e.sets.length) continue;
-        const migliore = migliorSerieTra(e.sets, e.mode) || e.sets[0];
-        return {
-          date: s.endedAt || s.startedAt,
-          mode: e.mode,
-          weight: migliore.weight,
-          reps: migliore.reps,
-          seconds: migliore.seconds,
-          sets: e.sets,
-          scatti: e.scatti ?? null,
-          // Serve alla doppia progressione: si sale solo se l'ultima volta
-          // tutte le serie avevano toccato il massimo del range.
-          tutteInCima: e.tutteInCima === true,
-        };
-      }
-    }
-    return null;
-  };
-  return (routineId && cerca(true)) || cerca(false);
-}
-
 function salva() {
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
@@ -667,11 +685,11 @@ export function serieVuota(technique, iniziali = null) {
 const equipaggiamentoDi = (exId) => getExercise(exId)?.e || '';
 
 function suggerimentoIniziale(item, routine) {
-  const prec = ultimaEsecuzione(item.exId, routine?.id || null);
-  if (!prec) return null;
+  const storico = storicoEsecuzioni(item.exId, routine?.id || null);
+  if (!storico.length) return null;
   const gruppo = routine?.groupId ? getGroup(routine.groupId) : null;
   const s = suggerisci({
-    precedente: prec,
+    storico,
     prog: normProg(item.progression || gruppo?.progression),
     equipment: equipaggiamentoDi(item.exId),
     mode: item.mode || MODO_DEFAULT,
@@ -686,7 +704,6 @@ export function startSession(routine = null) {
   const prog = normProg(gruppo?.progression);
   const settimana = gruppo ? settimanaCorrente(prog) : 0;
   const scarico = gruppo ? eScarico(prog, settimana) : false;
-  const scatti = gruppo ? scattiMaturati(prog, settimana) : 0;
 
   // Nello scarico si tagliano le serie: il carico resta, cambia il volume.
   const serieDopoScarico = (n) => {
@@ -702,7 +719,6 @@ export function startSession(routine = null) {
     startedAt: new Date().toISOString(),
     settimana,
     scarico,
-    scatti,
     blocks: (routine?.blocks || []).map((b) => {
       // In un gruppo il numero di serie lo detta il blocco: un circuito da
       // 3 giri fa una serie per esercizio a ogni giro.
@@ -731,7 +747,6 @@ export function startSession(routine = null) {
           // e Number("8-12") vale NaN, cioe' una serie da zero nel diario.
           targetReps: item.reps || '',
           targetTime: item.time ?? null,
-          scatti,
           // Le serie nascono gia' compilate con quello che hai fatto l'ultima
           // volta, progressione compresa: in palestra si corregge solo cio'
           // che cambia invece di riscrivere tutto da capo.
@@ -756,13 +771,7 @@ export function progressioneDi(entry, groupId) {
 }
 
 /** Estremi del range di ripetizioni scritto nella scheda ("8-12" -> 8 e 12). */
-export function rangeRipetizioni(target) {
-  const m = String(target || '').match(/(\d+)\s*[-–]\s*(\d+)/);
-  if (m) return { min: Number(m[1]), max: Number(m[2]) };
-  const secco = String(target || '').match(/^\s*(\d+)\s*$/);
-  if (secco) return { min: Number(secco[1]), max: Number(secco[1]) };
-  return null;
-}
+export const rangeRipetizioni = parseRange;
 
 /** Blocco di un solo esercizio, per gli allenamenti liberi. */
 export function bloccoSingolo(entry) {
@@ -819,6 +828,8 @@ export function finishSession() {
           reps: campi.includes('reps') ? parseNum(s.reps) : 0,
           seconds: campi.includes('seconds') ? parseNum(s.seconds) : 0,
         };
+        // Lo sforzo percepito, se registrato, viaggia con la scala usata.
+        if (s.rpe != null) { base.rpe = Number(s.rpe); base.scalaSforzo = s.scalaSforzo || 'rpe'; }
         // Le sotto-righe di drop set e rest-pause fanno parte della serie e
         // contano nel volume: vanno conservate, non scartate.
         const extra = (s.extra || [])

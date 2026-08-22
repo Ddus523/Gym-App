@@ -7,9 +7,21 @@
  * dopo un aggiornamento.
  */
 
-export const VERSIONE = '1.8.1';
+export const VERSIONE = '1.9.0';
 
 export const NOVITA = [
+  {
+    versione: '1.9.0',
+    data: '2026-08-22',
+    titolo: 'La progressione impara dai tuoi allenamenti',
+    voci: [
+      'Se manchi l\'obiettivo due volte di fila sullo stesso carico, quell\'esercizio scende del 10% da solo, senza aspettare la settimana di scarico. Appena il carico cambia il conto riparte. Si regola nelle impostazioni del gruppo, e la settimana di scarico programmata resta com\'era.',
+      'Nuovo metodo Greyskull LP: porti l\'ultima serie a esaurimento e, se arrivi all\'obiettivo, il carico sale; se lo doppi, sale il doppio.',
+      'Nuova progressione a ripetizioni per il corpo libero, dove non c\'è un peso da aggiungere: salgono le ripetizioni, poi le serie, e quando non ha più senso te lo dice.',
+      'Puoi registrare lo sforzo percepito (RPE da 6 a 10) sull\'ultima serie di ogni esercizio. È spento finché non lo accendi dalle impostazioni, e non influenza né i carichi proposti né i massimali.',
+      'Il carico che ti viene proposto adesso viene ricalcolato ogni volta dai tuoi allenamenti, invece di essere tenuto da parte. In pratica: se correggi una serie sbagliata di ieri, anche il suggerimento di domani si sistema da solo.',
+    ],
+  },
   {
     versione: '1.8.1',
     data: '2026-08-22',

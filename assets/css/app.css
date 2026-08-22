@@ -1444,3 +1444,13 @@ button.backlink {
    porterebbe solo a una schermata vuota. */
 .spunta:has(.spunta__input:disabled) { cursor: not-allowed; }
 .spunta:has(.spunta__input:disabled):hover { background: transparent; }
+
+/* Sforzo percepito: sta sotto l'ultima serie, discreto. Non e' un dato che
+   serve rileggere spesso, serve registrarlo in fretta. */
+.sforzo { display: flex; justify-content: flex-end; padding: 4px 0 2px; }
+.sforzo-sel {
+  background: var(--surface); color: var(--text-muted);
+  border: 1px solid var(--line); border-radius: 6px;
+  font-size: 12.5px; padding: 4px 8px; min-height: 32px;
+}
+.sforzo-sel:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

@@ -1,7 +1,13 @@
 /*
  * Progressione dei carichi e settimane di scarico.
  *
- * Due modelli, scelti per esercizio:
+ * REGOLA DI FONDO: qui dentro non si memorizza niente. Il carico da proporre
+ * viene sempre RICALCOLATO dallo storico, mai letto da un contatore salvato.
+ * Costa qualche ciclo in piu' e ripaga subito: correggere una serie sbagliata
+ * di ieri sistema da se' anche i suggerimenti di domani, e non esiste nessuno
+ * stato che possa andare fuori sincrono con i fatti.
+ *
+ * Quattro modelli, scelti per esercizio:
  *
  *   PERCENTUALE   ogni N settimane il carico sale di una percentuale. E' la
  *                 programmazione a calendario: prevedibile, adatta ai
@@ -14,6 +20,15 @@
  *                 piu' adatto ai complementari, dove un salto di peso pesa
  *                 molto in proporzione.
  *
+ *   GREYSKULL     l'ultima serie si porta a esaurimento (AMRAP). Se arriva
+ *                 all'obiettivo si sale di un incremento; se lo doppia, di
+ *                 due. E' pensato per i fondamentali, dove un'ultima serie
+ *                 spinta dice piu' di qualsiasi calendario.
+ *
+ *   RIPETIZIONI   per il corpo libero, dove non c'e' un carico da aggiungere:
+ *                 salgono le ripetizioni, e oltre una soglia conviene
+ *                 aggiungere una serie invece di continuare a salire.
+ *
  * Il punto delicato e' l'arrotondamento. Una percentuale produce numeri che
  * in palestra non esistono: +2,5% su 60 kg fa 61,5 kg, e non c'e' modo di
  * caricarli. Il disco piu' piccolo standard e' 1,25 kg, quindi sul bilanciere
@@ -22,6 +37,23 @@
  */
 
 import { modo } from './modes.js';
+
+/* --- Obiettivo di ripetizioni --------------------------------------------- */
+
+/**
+ * Legge l'obiettivo scritto in scheda: "8-12", "10", oppure niente.
+ *
+ * Vive qui e non nello store perche' e' il motore a doverne ragionare, ed e'
+ * una funzione pura senza nessuna dipendenza. Lo store la riesporta per
+ * comodita' di chi la usava da li'.
+ */
+export function rangeRipetizioni(target) {
+  const m = String(target || '').match(/(\d+)\s*[-\u2013]\s*(\d+)/);
+  if (m) return { min: Number(m[1]), max: Number(m[2]) };
+  const secco = String(target || '').match(/^\s*(\d+)\s*$/);
+  if (secco) return { min: Number(secco[1]), max: Number(secco[1]) };
+  return null;
+}
 
 /* --- Incrementi reali per tipo di attrezzo -------------------------------- */
 
@@ -79,13 +111,24 @@ export function arrotonda(peso, equipment) {
 /* --- Impostazioni di progressione ----------------------------------------- */
 
 export const PROGRESSIONE_DEFAULT = {
-  model: 'percent',      // 'percent' | 'double' | 'none'
+  model: 'percent',      // 'percent' | 'double' | 'greyskull' | 'reps' | 'none'
   everyWeeks: 2,         // ogni quante settimane sale
   percent: 2.5,          // di quanto sale
   deloadEveryWeeks: 5,   // 0 = mai
   deloadVolumePct: 50,   // quanto taglia le serie
   deloadLoadPct: 0,      // quanto taglia il carico
   startedAt: null,       // inizio del ciclo, per contare le settimane
+
+  // Scarico automatico: convive con quello a calendario invece di
+  // sostituirlo. Il calendario pianifica il mesociclo; questo e' il freno
+  // d'emergenza sul singolo esercizio, che non aspetta la quinta settimana.
+  autoDeload: true,
+  stalloDopo: 2,         // quanti allenamenti di fila sotto l'obiettivo
+  stalloTaglioPct: 10,   // di quanto scende il carico quando ti blocchi
+
+  // Progressione a ripetizioni, per il corpo libero.
+  repsMax: 15,           // oltre questo si aggiunge una serie, non una rip.
+  serieMax: 5,           // oltre questo il consiglio onesto e' mettersi un peso
 };
 
 export const MODELLI = {
@@ -96,6 +139,14 @@ export const MODELLI = {
   double: {
     id: 'double', nome: 'Doppia progressione',
     descrizione: 'Sali di peso quando arrivi in cima al range su tutte le serie.',
+  },
+  greyskull: {
+    id: 'greyskull', nome: 'Greyskull LP',
+    descrizione: 'Ultima serie a esaurimento: se chiudi l\'obiettivo sali, se lo doppi sali il doppio.',
+  },
+  reps: {
+    id: 'reps', nome: 'A ripetizioni (corpo libero)',
+    descrizione: 'Senza carico da aggiungere salgono le ripetizioni, poi le serie.',
   },
   none: {
     id: 'none', nome: 'Nessuna',
@@ -149,52 +200,128 @@ export function scattiMaturati(prog, settimana) {
   return scatti;
 }
 
+/* --- Letture derivate dallo storico ---------------------------------------- */
+/* Niente di quello che sta qui sotto viene salvato: si ricava ogni volta dai
+   fatti registrati. E' il punto di tutta la tappa. */
+
+/** Le serie di un'esecuzione che contano davvero: quelle con ripetizioni. */
+const serieValide = (esec) => (esec?.sets || []).filter((s) => Number(s.reps) > 0);
+
+/**
+ * L'obiettivo con cui QUELLA esecuzione era stata svolta.
+ *
+ * Si usa quello scritto allora, non quello di oggi: se ieri l'obiettivo era
+ * 5 e stamattina l'hai portato a 8, le sedute passate non diventano
+ * retroattivamente dei fallimenti.
+ */
+const rangeDi = (esec, corrente) => rangeRipetizioni(esec?.targetReps) || corrente || null;
+
+/** Vero se tutte le serie valide hanno toccato il massimo del range. */
+export function chiuseInCima(esec, rangeCorrente) {
+  const r = rangeDi(esec, rangeCorrente);
+  const fatte = serieValide(esec);
+  if (!r || !fatte.length) return esec?.tutteInCima === true;
+  return fatte.every((s) => Number(s.reps) >= r.max);
+}
+
+/** Vero se almeno una serie valida e' rimasta sotto il minimo del range. */
+export function mancato(esec, rangeCorrente) {
+  const r = rangeDi(esec, rangeCorrente);
+  const fatte = serieValide(esec);
+  if (!r || !fatte.length) return false;
+  return !fatte.every((s) => Number(s.reps) >= r.min);
+}
+
+/**
+ * Quante volte di fila hai mancato l'obiettivo allo stesso carico.
+ *
+ * Il conteggio si ferma appena il carico cambia, e questa e' la parte
+ * furba: un carico diverso apre un capitolo nuovo, quindi dopo uno scarico
+ * il conto riparte da solo. Senza questo servirebbe un contatore salvato —
+ * cioe' esattamente la cosa che stiamo togliendo di mezzo.
+ *
+ * `storico` arriva dal piu' recente al piu' vecchio.
+ */
+export function fallimentiConsecutivi(storico, rangeCorrente) {
+  if (!storico?.length) return 0;
+  const riferimento = Number(storico[0].weight) || 0;
+  let n = 0;
+  for (const esec of storico) {
+    if ((Number(esec.weight) || 0) !== riferimento) break;
+    if (!mancato(esec, rangeCorrente)) break;
+    n += 1;
+  }
+  return n;
+}
+
+/** L'ultima serie di un'esecuzione: per Greyskull e' quella a esaurimento. */
+const serieAEsaurimento = (esec) => {
+  const fatte = serieValide(esec);
+  return fatte.length ? fatte[fatte.length - 1] : null;
+};
+
 /* --- Suggerimento per la prossima serie ------------------------------------ */
 
 /**
- * Calcola cosa proporre per un esercizio, partendo da com'e' andata l'ultima
- * volta.
+ * Cosa proporre per un esercizio, ricalcolato ogni volta dallo storico.
  *
- * `precedente` e' il riepilogo dell'ultima esecuzione:
- *   { weight, reps, seconds, tutteInCima }
- * dove `tutteInCima` dice se tutte le serie avevano raggiunto il massimo del
- * range — l'informazione che serve alla doppia progressione.
+ * `storico` e' l'elenco delle esecuzioni passate, DAL PIU' RECENTE al piu'
+ * vecchio, ognuna { date, weight, reps, seconds, sets, targetReps }.
+ * Prima qui arrivava solo l'ultima esecuzione piu' un contatore salvato
+ * sulla voce; adesso il contatore non esiste piu' e tutto si ricava da
+ * questi fatti.
  *
- * Ritorna { weight, reps, seconds, motivo } dove `motivo` spiega in una
- * parola perche' quel numero, cosi' l'interfaccia puo' dirlo all'utente.
+ * Ritorna { weight, reps, seconds, motivo }, dove `motivo` spiega in una riga
+ * perche' quel numero.
  */
-export function suggerisci({ precedente, prog, equipment, mode, repRange }) {
+export function suggerisci({ storico = [], prog, equipment, mode, repRange }) {
   const p = normalizza(prog);
   const campi = modo(mode).campi;
   const vuoto = { weight: null, reps: null, seconds: null, motivo: null };
 
-  if (!precedente) return vuoto;
+  const ultima = storico[0];
+  if (!ultima) return vuoto;
 
   const base = {
-    weight: campi.includes('weight') ? Number(precedente.weight) || 0 : 0,
-    reps: campi.includes('reps') ? Number(precedente.reps) || 0 : 0,
-    seconds: campi.includes('seconds') ? Number(precedente.seconds) || 0 : 0,
+    weight: campi.includes('weight') ? Number(ultima.weight) || 0 : 0,
+    reps: campi.includes('reps') ? Number(ultima.reps) || 0 : 0,
+    seconds: campi.includes('seconds') ? Number(ultima.seconds) || 0 : 0,
     motivo: 'come la volta scorsa',
   };
 
   const settimana = settimanaCorrente(p);
 
-  // Lo scarico ha la precedenza su tutto: e' una settimana in cui si toglie,
-  // non si aggiunge.
-  if (eScarico(p, settimana) && p.deloadLoadPct > 0 && base.weight > 0) {
-    return {
-      ...base,
-      weight: arrotonda(base.weight * (1 - p.deloadLoadPct / 100), equipment),
-      motivo: 'settimana di scarico',
-    };
-  }
+  // 1. Lo scarico a calendario ha la precedenza su tutto: e' una settimana in
+  //    cui si toglie, non si aggiunge. Vale anche se ti sei bloccato, perche'
+  //    scaricare due volte nella stessa settimana non aiuta nessuno.
   if (eScarico(p, settimana)) {
+    if (p.deloadLoadPct > 0 && base.weight > 0) {
+      return {
+        ...base,
+        weight: arrotonda(base.weight * (1 - p.deloadLoadPct / 100), equipment),
+        motivo: 'settimana di scarico',
+      };
+    }
     return { ...base, motivo: 'settimana di scarico' };
   }
 
+  // 2. Scarico automatico: il freno d'emergenza. Solo dove c'e' un carico da
+  //    togliere — su un esercizio a corpo libero non avrebbe senso.
+  if (p.autoDeload && base.weight > 0 && p.stalloDopo > 0) {
+    const falliti = fallimentiConsecutivi(storico, repRange);
+    if (falliti >= p.stalloDopo) {
+      return {
+        ...base,
+        weight: arrotonda(base.weight * (1 - p.stalloTaglioPct / 100), equipment),
+        reps: repRange?.min ?? base.reps,
+        motivo: `${falliti} volte sotto l\u2019obiettivo: \u2212${p.stalloTaglioPct}%`,
+      };
+    }
+  }
+
+  // 3. Il modello scelto.
   if (p.model === 'double') {
-    // Si sale solo se l'ultima volta si e' chiuso il range su tutte le serie.
-    if (precedente.tutteInCima && base.weight > 0) {
+    if (chiuseInCima(ultima, repRange) && base.weight > 0) {
       return {
         ...base,
         weight: arrotonda(base.weight + incrementoPer(equipment), equipment),
@@ -207,9 +334,52 @@ export function suggerisci({ precedente, prog, equipment, mode, repRange }) {
     return { ...base, motivo: 'chiudi il range per salire' };
   }
 
+  if (p.model === 'greyskull') {
+    const obiettivo = repRange?.max ?? repRange?.min ?? 5;
+    const amrap = serieAEsaurimento(ultima);
+    const fatte = Number(amrap?.reps) || 0;
+    if (base.weight > 0 && fatte >= obiettivo) {
+      // Il salto doppio e' il cuore del metodo: se l'ultima serie va molto
+      // oltre l'obiettivo, quel carico era chiaramente troppo leggero.
+      const passi = fatte >= obiettivo * 2 ? 2 : 1;
+      return {
+        ...base,
+        weight: arrotonda(base.weight + incrementoPer(equipment) * passi, equipment),
+        reps: repRange?.min ?? base.reps,
+        motivo: passi === 2
+          ? `${fatte} sull\u2019ultima serie: salto doppio`
+          : 'obiettivo raggiunto: si sale',
+      };
+    }
+    return { ...base, motivo: `arriva a ${obiettivo} sull\u2019ultima serie per salire` };
+  }
+
+  if (p.model === 'reps') {
+    // Corpo libero: non c'e' niente da caricare, quindi si sale di
+    // ripetizioni. Oltre la soglia aggiungere una ripetizione non allena
+    // piu' la stessa cosa, e conviene aggiungere una serie.
+    if (!chiuseInCima(ultima, repRange)) {
+      return { ...base, motivo: 'chiudi il range per salire' };
+    }
+    const quanteSerie = serieValide(ultima).length;
+    if (base.reps >= p.repsMax) {
+      if (quanteSerie >= p.serieMax) {
+        return {
+          ...base,
+          motivo: `${p.repsMax} ripetizioni per ${quanteSerie} serie: mettiti un peso, o passa a una variante pi\u00f9 dura`,
+        };
+      }
+      return { ...base, motivo: `oltre ${p.repsMax}: aggiungi una serie invece di una ripetizione` };
+    }
+    return { ...base, reps: base.reps + 1, motivo: 'si sale di una ripetizione' };
+  }
+
   if (p.model === 'percent' && base.weight > 0) {
     const scatti = scattiMaturati(p, settimana);
-    const scattiPrec = precedente.scatti ?? scatti;
+    // Gli scatti maturati ALLORA si ricavano dalla data di quell'allenamento:
+    // prima erano un numero salvato sulla voce, che poteva restare indietro
+    // rispetto ai fatti se si correggeva qualcosa.
+    const scattiPrec = scattiMaturati(p, settimanaCorrente(p, new Date(ultima.date)));
     // Propongo l'aumento solo quando e' maturato uno scatto nuovo rispetto
     // all'ultima volta: senza questo controllo il peso salirebbe a ogni
     // allenamento della stessa settimana.

@@ -122,6 +122,13 @@ export function renderSettings(root) {
     toast(intSchermo.checked ? 'Lo schermo resterà acceso' : 'Lo schermo si bloccherà come sempre', 'ok');
   });
 
+  const sforzoOn = el('input', { type: 'checkbox', class: 'switch__input' });
+  sforzoOn.checked = impostazioni.sforzo === 'rpe';
+  sforzoOn.addEventListener('change', () => {
+    store.setSettings({ sforzo: sforzoOn.checked ? 'rpe' : 'off' });
+    toast(sforzoOn.checked ? 'Sforzo percepito attivo' : 'Sforzo percepito disattivato', 'ok');
+  });
+
   const suonoAttivo = impostazioni.sound !== false;
   const interruttore = el('input', { type: 'checkbox', class: 'switch__input' });
   interruttore.checked = suonoAttivo;
@@ -162,6 +169,16 @@ export function renderSettings(root) {
             el('b', { text: 'Suono del timer' }),
             el('small', { class: 'faint', style: 'display:block;font-size:12.5px;margin-top:2px' },
               ['Un bip al secondo verso la fine, poi il segnale di fine recupero.']),
+          ]),
+        ]),
+
+        el('label', { class: 'switch', style: 'margin-top:16px' }, [
+          sforzoOn,
+          el('span', { class: 'switch__track' }, [el('span', { class: 'switch__knob' })]),
+          el('span', {}, [
+            el('b', { text: 'Sforzo percepito (RPE)' }),
+            el('small', { class: 'faint', style: 'display:block;font-size:12.5px;margin-top:2px' },
+              ['Sull\'ultima serie di ogni esercizio compare un campo da 6 a 10: quanto era pesante. Non influenza né i carichi proposti né i massimali, è solo un appunto su come è andata.']),
           ]),
         ]),
 

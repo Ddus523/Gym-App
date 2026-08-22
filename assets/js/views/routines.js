@@ -281,6 +281,25 @@ function modificaGruppoSchede(id) {
       etichetta: 'Taglio del carico', valore: p.deloadLoadPct, min: 0, max: 50, step: 5,
     });
 
+    // Lo scarico automatico non sostituisce quello a calendario: quello
+    // pianifica il mesociclo, questo e' il freno d'emergenza sul singolo
+    // esercizio, che non aspetta la settimana giusta per intervenire.
+    const autoOn = el('input', { type: 'checkbox', class: 'switch__input' });
+    autoOn.checked = p.autoDeload !== false;
+    const stalloDopo = numField({ class: 'input', value: String(p.stalloDopo) }, { decimali: false });
+    const stalloTaglio = numField({ class: 'input', value: String(p.stalloTaglioPct) }, { decimali: false });
+    const campiStallo = el('div', { class: 'filters' }, [
+      el('label', { class: 'field' }, [
+        el('span', { text: 'Dopo quanti allenamenti' }), stalloDopo,
+      ]),
+      el('label', { class: 'field' }, [
+        el('span', { text: 'Quanto scende (%)' }), stalloTaglio,
+      ]),
+    ]);
+    const aggiornaStallo = () => { campiStallo.hidden = !autoOn.checked; };
+    autoOn.addEventListener('change', aggiornaStallo);
+    aggiornaStallo();
+
     const frag = document.createDocumentFragment();
     frag.append(
       el('h2', { class: 'modal__title', text: 'Impostazioni del gruppo' }),
@@ -297,6 +316,18 @@ function modificaGruppoSchede(id) {
       ]),
       tagliVolume.node,
       tagliCarico.node,
+
+      el('p', { class: 'eyebrow', style: 'margin:18px 0 8px', text: 'Se ti blocchi' }),
+      el('label', { class: 'switch' }, [
+        autoOn,
+        el('span', { class: 'switch__track' }, [el('span', { class: 'switch__knob' })]),
+        el('span', {}, [
+          el('b', { text: 'Scarico automatico' }),
+          el('small', { class: 'faint', style: 'display:block;font-size:12.5px;margin-top:2px' },
+            ['Se manchi l\'obiettivo piu\' volte di fila sullo stesso carico, quel singolo esercizio scende senza aspettare la settimana di scarico. Il conto riparte da solo appena il carico cambia.']),
+        ]),
+      ]),
+      el('div', { style: 'margin-top:10px' }, [campiStallo]),
 
       el('p', { class: 'faint', style: 'margin:16px 0 0;font-size:12.5px' }, [
         `Il ciclo è partito il ${fmtDate(p.startedAt || g.createdAt)}. `,
@@ -336,6 +367,9 @@ function modificaGruppoSchede(id) {
                 deloadEveryWeeks: Math.max(0, parseNum(ogniScarico.value) || 0),
                 deloadVolumePct: tagliVolume.leggi(),
                 deloadLoadPct: tagliCarico.leggi(),
+                autoDeload: autoOn.checked,
+                stalloDopo: Math.max(1, Math.min(10, parseNum(stalloDopo.value) || 2)),
+                stalloTaglioPct: Math.max(1, Math.min(50, parseNum(stalloTaglio.value) || 10)),
               },
             });
             close();
