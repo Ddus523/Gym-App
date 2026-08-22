@@ -15,6 +15,8 @@ import * as audio from '../audio.js';
 import * as schermo from '../wakelock.js';
 import * as corpo from '../corpo.js';
 import * as installa from '../installa.js';
+import * as scambio from '../scambio.js';
+import { chiediConferma, riquadroAnnulla } from './ricevi.js';
 import { apriAiutoAggiornamento, mostraStorico } from '../update.js';
 import { VERSIONE } from '../changelog.js';
 import { mostraGuida } from '../guida.js';
@@ -183,7 +185,10 @@ export function renderSettings(root) {
     toast(interruttore.checked ? 'Suono attivato' : 'Suono disattivato', 'ok');
   });
 
+  const annulla = riquadroAnnulla(() => location.reload());
+
   root.append(
+    annulla || el('span', { hidden: true }),
     sezioneInstallazione(),
 
     el('div', { class: 'section' }, [
@@ -545,6 +550,13 @@ function importaDaTesto() {
               toast('Il testo incollato non è un JSON valido', 'err');
               return;
             }
+            // Anche qui puo' arrivare una programmazione invece di un backup.
+            const tipo = scambio.riconosci(contenuto);
+            if (tipo === scambio.TIPO_PROGRAMMAZIONE) {
+              close();
+              chiediConferma(contenuto, () => location.reload());
+              return;
+            }
             const d = contenuto.data || contenuto;
             if (!Array.isArray(d.routines) || !Array.isArray(d.sessions)) {
               toast('Non sembra un backup di questa app', 'err');
@@ -577,13 +589,20 @@ function scegliFileImport() {
       return;
     }
 
-    const d = contenuto.data || contenuto;
-    if (!Array.isArray(d.routines) || !Array.isArray(d.sessions)) {
-      toast('Non sembra un backup di questa app', 'err');
+    // Due file diversi arrivano dallo stesso pulsante: un backup completo,
+    // oppure una programmazione mandata dall'allenatore. Distinguerli qui
+    // evita di chiedere all'utente una cosa che il file sa gia' dire.
+    const tipo = scambio.riconosci(contenuto);
+    if (tipo === scambio.TIPO_PROGRAMMAZIONE) {
+      chiediConferma(contenuto, () => location.reload());
+      return;
+    }
+    if (tipo !== 'backup') {
+      toast('Non sembra un file di questa app', 'err');
       return;
     }
 
-    chiediModalita(contenuto, d);
+    chiediModalita(contenuto, contenuto.data || contenuto);
   });
 
   input.click();

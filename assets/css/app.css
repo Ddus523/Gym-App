@@ -1623,3 +1623,26 @@ button.backlink {
 .oggi-va__n { display: block; font-size: 22px; font-weight: 700; line-height: 1.1; }
 .oggi-va__e { display: block; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--text-faint); margin-top: 3px; }
 .oggi-va__didascalia { margin: 6px 0 0; font-size: 11.5px; color: var(--text-faint); text-align: center; }
+
+/* --- Ricevere una programmazione ----------------------------------------- */
+
+/* La conseguenza va vista prima, non dopo: "cosa ricevi" e "cosa si sposta"
+   hanno lo stesso peso visivo, e il secondo non e' in fondo in piccolo. */
+.ricevi-blocco {
+  border: 1px solid var(--line); border-radius: 10px;
+  padding: 12px 14px; background: var(--surface);
+}
+.ricevi-blocco.is-sposta { border-left: 3px solid var(--warn); }
+.ricevi-titolo { margin: 0 0 8px; font-weight: 700; font-size: 15px; }
+.ricevi-elenco { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.7; }
+.ricevi-elenco li { color: var(--text-muted); }
+.ricevi-nota { margin: 8px 0 0; font-size: 12.5px; line-height: 1.55; color: var(--text-muted); }
+.ricevi-elenco + .ricevi-nota { margin-top: 10px; }
+
+.ricevi-attenzione {
+  display: flex; gap: 8px; align-items: flex-start;
+  margin: 14px 0 0; padding: 10px 12px; border-radius: 8px;
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  color: var(--warn); font-size: 13px; line-height: 1.5;
+}
+.ricevi-attenzione svg { flex: 0 0 auto; margin-top: 1px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

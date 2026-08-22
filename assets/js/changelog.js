@@ -7,9 +7,21 @@
  * dopo un aggiornamento.
  */
 
-export const VERSIONE = '2.2.0';
+export const VERSIONE = '2.3.0';
 
 export const NOVITA = [
+  {
+    versione: '2.3.0',
+    data: '2026-08-22',
+    titolo: 'Ricevere la programmazione dal tuo allenatore',
+    voci: [
+      'Se ti alleni con un allenatore che usa Palestra, può prepararti un mesociclo intero e mandartelo come file. Lo importi dalle impostazioni, dallo stesso pulsante del backup: l\'app capisce da sola di che file si tratta.',
+      'Prima di confermare vedi esattamente cosa succede: quali schede ricevi, quali misurazioni si aggiungono, e quali delle tue schede attuali finiscono in archivio. Restano consultabili e riattivabili quando vuoi.',
+      'I tuoi allenamenti registrati non vengono toccati da niente: il file dell\'allenatore non li contiene nemmeno, quindi non può sovrascriverli.',
+      'Le settimane del blocco nuovo ripartono dal giorno in cui lo ricevi.',
+      'Se hai cambiato idea puoi annullare l\'importazione e tornare a com\'era: le schede archiviate tornano attive e quelle nuove spariscono. Si può fare finché non registri il primo allenamento con la programmazione nuova.',
+    ],
+  },
   {
     versione: '2.2.0',
     data: '2026-08-22',

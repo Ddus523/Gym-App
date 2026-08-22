@@ -39,6 +39,7 @@
 <script type="module">
 import * as prg from '../assets/js/progression.js';
 import * as corpo from '../assets/js/corpo.js';
+import * as scambio from '../assets/js/scambio.js';
 
 /* --- Un minimo di impalcatura, scritta a mano ---------------------------- */
 
@@ -688,6 +689,94 @@ prova('i punti senza valore vengono ignorati', () => {
   ]);
   uguale(t.quante, 2, 'quanti punti validi');
   uguale(t.delta, -2, 'delta');
+});
+
+
+/* ======================================================================== */
+
+gruppo('Scambio allenatore / atleta');
+
+const schedaFinta = (id, nome) => ({
+  id, name: nome, groupId: 'g-orig', archived: false,
+  blocks: [{ id: 'b-' + id, type: 'single', rounds: 3, restInside: 0, restAfter: 90,
+    items: [{ exId: '0025', name: 'Panca', mediaId: null, mode: 'weight_reps',
+      technique: null, progression: null, perLato: false,
+      sets: 3, reps: '8-12', time: 45, rest: 90, restNext: 120 }] }],
+});
+
+const pacchetto = () => scambio.creaProgrammazione({
+  gruppo: { id: 'g-orig', name: 'Mesociclo invernale', order: ['s1', 's2'],
+    progression: { model: 'double', deloadEveryWeeks: 4, startedAt: giorniFa(90) } },
+  schede: [schedaFinta('s1', 'A — Spinta'), schedaFinta('s2', 'B — Tirata')],
+  misure: [{ data: '2026-08-20', peso: 80, pliche: { addome: 12 }, circonferenze: {} }],
+  da: { nome: 'Ludovico' },
+  per: { codice: 'atl-xyz', nome: 'Marco Rossi', alias: 'Marco R.' },
+});
+
+prova('riconosce una programmazione da un backup', () => {
+  uguale(scambio.riconosci(pacchetto()), 'programmazione', 'programmazione');
+  uguale(scambio.riconosci({ routines: [], sessions: [] }), 'backup', 'backup');
+  uguale(scambio.riconosci({ a: 1 }), null, 'roba estranea');
+  uguale(scambio.riconosci(null), null, 'niente');
+});
+
+prova('il pacchetto porta un identificativo, per non importarlo due volte', () => {
+  const a = pacchetto();
+  const b = pacchetto();
+  vero(a.pacchetto && b.pacchetto, 'devono averlo');
+  vero(a.pacchetto !== b.pacchetto, 'due pacchetti devono differire');
+});
+
+prova('il codice dell\u2019atleta viaggia nel file', () => {
+  uguale(pacchetto().per.codice, 'atl-xyz', 'codice');
+  uguale(pacchetto().per.alias, 'Marco R.', 'alias');
+});
+
+prova('rifiuta una programmazione senza schede', () => {
+  const rotto = { ...pacchetto(), schede: [] };
+  let preso = false;
+  try { scambio.validaProgrammazione(rotto); } catch (e) { preso = /nessuna scheda/i.test(e.message); }
+  vero(preso, 'deve rifiutare spiegando');
+});
+
+prova('rifiuta una scheda scritta male invece di importarla a meta\u2019', () => {
+  const rotto = { ...pacchetto(), schede: [{ name: 'Senza blocchi' }] };
+  let preso = false;
+  try { scambio.validaProgrammazione(rotto); } catch (e) { preso = /scritta male/i.test(e.message); }
+  vero(preso, 'deve rifiutare');
+});
+
+prova('rifiuta un backup passato per programmazione', () => {
+  let preso = false;
+  try { scambio.validaProgrammazione({ routines: [], sessions: [] }); } catch (e) { preso = true; }
+  vero(preso, 'deve rifiutare');
+});
+
+prova('il pacchetto NON contiene lo storico dell\u2019atleta', () => {
+  // E' la garanzia che rende impossibile far perdere allenamenti: un file
+  // che non li nomina non puo' toccarli.
+  const p = pacchetto();
+  uguale(p.sessions, undefined, 'sessions');
+  uguale(p.data, undefined, 'data');
+  vero(!JSON.stringify(p).includes('"sessions"'), 'nessuna traccia di sessions');
+});
+
+prova('descrive cosa sta per uscire, dati personali compresi', () => {
+  const d = scambio.descriviContenuto({
+    routines: [1, 2], groups: [1], sessions: [1, 2, 3],
+    misure: [{ peso: 80, pliche: { addome: 10 } }, { peso: 79, pliche: {} }],
+    settings: { profilo: { dataNascita: '1990-01-01', altezza: 180, sesso: 'M' } },
+  });
+  contiene(d.voci.join(' '), '2 schede');
+  contiene(d.voci.join(' '), '3 allenamenti');
+  contiene(d.voci.join(' '), '2 pesate');
+  contiene(d.voci.join(' '), '1 rilevazioni');
+  uguale(d.personali.length, 3, 'dati personali elencati');
+});
+
+prova('senza misure non annuncia pesate', () => {
+  const d = scambio.descriviContenuto({ routines: [1], misure: [] });
+  falso(d.voci.join(' ').includes('pesate'), 'non deve nominarle');
 });
 
 /* ======================================================================== */

@@ -22,7 +22,7 @@ import { getExercise, eUnilaterale, eCorpoLibero } from './data.js';
 // La versione dello schema sta dentro, in `v`, cosi' i dati gia' salvati
 // vengono migrati invece di risultare invisibili sotto una chiave nuova.
 const KEY = 'palestra.v1';
-const SCHEMA = 8;
+const SCHEMA = 9;
 
 const vuoto = () => ({
   v: SCHEMA,
@@ -52,6 +52,10 @@ const vuoto = () => ({
   sessions: [],
   // v8: peso, pliche e circonferenze nel tempo.
   misure: [],
+  // v9: cosa e' entrato con l'ultima programmazione ricevuta, per poterla
+  // annullare finche' non ci si e' allenati. Null quando non c'e' niente da
+  // annullare.
+  ultimaImportazione: null,
   active: null,
 });
 
@@ -228,6 +232,7 @@ function migra(data) {
     routines,
     sessions,
     misure,
+    ultimaImportazione: data.ultimaImportazione || null,
     active,
   };
 }
@@ -685,6 +690,186 @@ export function allineaModalita() {
   salva();
   return { modalita, lati };
 }
+
+/* --- Programmazione ricevuta dall'allenatore ------------------------------- */
+
+/**
+ * Cosa succederebbe importando questa programmazione, prima di farlo.
+ *
+ * Serve a mostrare all'atleta la conseguenza prima che la subisca: cosa
+ * entra, e soprattutto cosa si sposta. Nessuno deve scoprire che le sue
+ * schede sono finite in archivio dopo che ci sono finite.
+ */
+export function anteprimaProgrammazione(prog) {
+  const giaImportata = prog.pacchetto
+    && state.ultimaImportazione?.pacchetto === prog.pacchetto;
+
+  return {
+    da: prog.da,
+    gruppo: prog.gruppo?.name || null,
+    schede: prog.schede.map((s) => s.name),
+    misure: prog.misure.length,
+    // Tutte le schede attive vanno in archivio, comprese quelle che si e'
+    // fatto da se': se ti appoggi a un allenatore, segui l'allenatore.
+    daArchiviare: state.routines.filter((r) => !r.archived).map((r) => r.name),
+    giaImportata,
+  };
+}
+
+/**
+ * Applica la programmazione.
+ *
+ * Tre cose, in quest'ordine: le schede attuali vanno in archivio, il
+ * mesociclo nuovo diventa quello corrente con le settimane azzerate a oggi,
+ * e le misure prese dall'allenatore si aggiungono a quelle che ci sono.
+ *
+ * Quello che NON succede e' altrettanto importante: gli allenamenti
+ * registrati non vengono toccati da niente. Il file non li contiene proprio.
+ */
+export function applicaProgrammazione(prog) {
+  const adesso = new Date().toISOString();
+
+  // 1. In archivio quello che c'era, segnandosi quali erano attive: senza
+  //    questo elenco l'annullamento non saprebbe cosa riattivare.
+  const archiviate = state.routines.filter((r) => !r.archived).map((r) => r.id);
+  for (const r of state.routines) {
+    if (!r.archived) {
+      r.archived = true;
+      r.archivedAt = adesso;
+    }
+  }
+
+  // 2. Il mesociclo nuovo. Gli id vengono riscritti: due atleti dello stesso
+  //    allenatore riceverebbero lo stesso file, e id uguali su dispositivi
+  //    diversi si scontrerebbero al primo scambio.
+  const mappa = new Map();
+  const gruppoId = uid();
+  const schedeNuove = prog.schede.map((s) => {
+    const nuovo = uid();
+    mappa.set(s.id, nuovo);
+    return {
+      ...s,
+      id: nuovo,
+      groupId: prog.gruppo ? gruppoId : null,
+      archived: false,
+      createdAt: adesso,
+      blocks: (s.blocks || []).map((b) => ({
+        ...b,
+        id: uid(),
+        items: (b.items || []).map((i) => ({ ...i })),
+      })),
+    };
+  });
+
+  let gruppoNuovo = null;
+  if (prog.gruppo) {
+    gruppoNuovo = {
+      ...prog.gruppo,
+      id: gruppoId,
+      createdAt: adesso,
+      order: (prog.gruppo.order || [])
+        .map((vecchio) => mappa.get(vecchio))
+        .filter(Boolean),
+      progression: {
+        ...PROGRESSIONE_DEFAULT,
+        ...(prog.gruppo.progression || {}),
+        // Le settimane ripartono da oggi: e' il senso di aprire un blocco
+        // nuovo, e usare la data dell'allenatore farebbe maturare scarichi e
+        // progressioni con tempi che l'atleta non capirebbe.
+        startedAt: adesso,
+      },
+    };
+    if (!gruppoNuovo.order.length) gruppoNuovo.order = schedeNuove.map((s) => s.id);
+    state.groups.unshift(gruppoNuovo);
+  }
+
+  state.routines = [...schedeNuove, ...state.routines];
+
+  // 3. Le misure dell'allenatore si aggiungono. Se ne esiste gia' una in
+  //    quella data si fondono i campi invece di sostituirla: l'atleta puo'
+  //    essersi pesato lo stesso giorno in cui l'allenatore ha preso le pliche.
+  const misureAggiunte = [];
+  for (const m of prog.misure) {
+    const esistente = state.misure.find((x) => x.data === m.data);
+    if (esistente) {
+      esistente.pliche = { ...esistente.pliche, ...(m.pliche || {}) };
+      esistente.circonferenze = { ...esistente.circonferenze, ...(m.circonferenze || {}) };
+      if (Number(m.peso) > 0 && !(Number(esistente.peso) > 0)) esistente.peso = Number(m.peso);
+    } else {
+      const nuova = {
+        id: uid(),
+        data: m.data,
+        peso: Number(m.peso) || null,
+        pliche: m.pliche || {},
+        circonferenze: m.circonferenze || {},
+        note: m.note || '',
+      };
+      state.misure.push(nuova);
+      misureAggiunte.push(nuova.id);
+    }
+  }
+  state.misure.sort((a, b) => String(b.data).localeCompare(String(a.data)));
+
+  state.ultimaImportazione = {
+    quando: adesso,
+    pacchetto: prog.pacchetto || null,
+    da: prog.da,
+    archiviate,
+    gruppoAggiunto: gruppoNuovo?.id || null,
+    schedeAggiunte: schedeNuove.map((s) => s.id),
+    misureAggiunte,
+  };
+
+  salva();
+  return {
+    schede: schedeNuove.length,
+    gruppo: gruppoNuovo?.name || null,
+    misure: misureAggiunte.length,
+    archiviate: archiviate.length,
+  };
+}
+
+/**
+ * Si puo' ancora annullare l'ultima programmazione?
+ *
+ * Finche' non ci si e' allenati con essa. Dopo il primo allenamento
+ * disfare farebbe piu' danni che bene: bisognerebbe decidere cosa fare di
+ * quel lavoro, e non c'e' una risposta giusta.
+ */
+export function siPuoAnnullare() {
+  const u = state.ultimaImportazione;
+  if (!u) return false;
+  const suoi = new Set(u.schedeAggiunte);
+  return !state.sessions.some((s) => suoi.has(s.routineId));
+}
+
+/** Rimette le cose com'erano prima dell'ultima programmazione ricevuta. */
+export function annullaProgrammazione() {
+  const u = state.ultimaImportazione;
+  if (!u || !siPuoAnnullare()) return false;
+
+  const daTogliere = new Set(u.schedeAggiunte);
+  state.routines = state.routines.filter((r) => !daTogliere.has(r.id));
+  if (u.gruppoAggiunto) {
+    state.groups = state.groups.filter((g) => g.id !== u.gruppoAggiunto);
+  }
+  const misureTolte = new Set(u.misureAggiunte);
+  state.misure = state.misure.filter((m) => !misureTolte.has(m.id));
+
+  const daRiattivare = new Set(u.archiviate);
+  for (const r of state.routines) {
+    if (daRiattivare.has(r.id)) {
+      r.archived = false;
+      delete r.archivedAt;
+    }
+  }
+
+  state.ultimaImportazione = null;
+  salva();
+  return true;
+}
+
+export const ultimaImportazione = () => state.ultimaImportazione;
 
 /* --- Misure del corpo ------------------------------------------------------ */
 
