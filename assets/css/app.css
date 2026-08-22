@@ -1561,3 +1561,65 @@ button.backlink {
 .guida-inst__passi { margin: 10px 0 0; padding-left: 20px; font-size: 13.5px; line-height: 1.65; color: var(--text-muted); }
 .guida-inst__passi li { margin-bottom: 4px; }
 .guida-inst .nota-dato { margin-top: 8px; }
+
+/* --- v2.2: la schermata di oggi ------------------------------------------ */
+
+/* Il prossimo allenamento e' la sola cosa che conta davvero aprendo l'app:
+   ha un riquadro suo, piu' grande di tutti gli altri. */
+.oggi-prossimo {
+  background: var(--surface); border: 1px solid var(--line);
+  border-top: 3px solid var(--accent); border-radius: 14px;
+  padding: 18px 20px; margin-bottom: 12px;
+}
+.oggi-prossimo.is-scarico { border-top-color: var(--warn); }
+.oggi-prossimo__occhiello {
+  margin: 0 0 4px; font-size: 11px; letter-spacing: .1em; text-transform: uppercase;
+  color: var(--accent); font-weight: 700;
+}
+.oggi-prossimo.is-scarico .oggi-prossimo__occhiello { color: var(--warn); }
+.oggi-prossimo__nome { margin: 0; font-size: 26px; line-height: 1.15; font-weight: 700; }
+.oggi-prossimo__meta { margin: 6px 0 0; font-size: 13.5px; color: var(--text-muted); }
+.oggi-prossimo__quando { margin: 2px 0 0; font-size: 13px; color: var(--text-faint); }
+.oggi-prossimo__scarico {
+  display: flex; gap: 7px; align-items: flex-start;
+  margin: 12px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--warn);
+}
+.oggi-prossimo__scarico svg { flex: 0 0 auto; margin-top: 2px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* La coda della rotazione: una riga sola, con i nomi veri delle schede. */
+.oggi-poi {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 0 4px 16px; font-size: 13px; color: var(--text-faint);
+}
+.oggi-poi__t { text-transform: uppercase; letter-spacing: .09em; font-size: 10.5px; font-weight: 700; }
+.oggi-poi__nome { color: var(--text-muted); }
+.oggi-poi__freccia { opacity: .5; }
+
+/* A che punto del blocco: una casella per settimana, l'ultima e' lo scarico. */
+.oggi-punto { margin-bottom: 12px; }
+.oggi-caselle { display: flex; gap: 5px; margin-bottom: 10px; }
+.oggi-casella {
+  flex: 1 1 0; height: 8px; border-radius: 3px; background: var(--line);
+}
+.oggi-casella.is-fatta { background: var(--accent); opacity: .55; }
+.oggi-casella.is-ora { background: var(--accent); }
+.oggi-casella.is-scaricoCasella.is-futura { background: color-mix(in srgb, var(--warn) 35%, transparent); }
+.oggi-casella.is-scaricoCasella.is-ora { background: var(--warn); }
+.oggi-punto__testo { margin: 0; font-size: 13.5px; color: var(--text-muted); line-height: 1.55; }
+
+/* Il peso: due tocchi, campo e pulsante sulla stessa riga. */
+.oggi-peso { margin-bottom: 12px; }
+.oggi-peso__riga { display: flex; gap: 8px; align-items: stretch; }
+.oggi-peso__riga .input { flex: 1 1 auto; min-width: 0; }
+.oggi-peso__riga .btn { flex: 0 0 auto; }
+.oggi-peso__sotto { margin: 10px 0 0; font-size: 13px; color: var(--text-muted); }
+.oggi-peso__blocco { margin: 6px 0 0; font-size: 13.5px; color: var(--text-muted); }
+.oggi-peso__blocco.is-giu b { color: var(--accent); }
+.oggi-peso__blocco.is-poco { color: var(--text-faint); font-size: 12.5px; }
+
+/* Come sta andando: tre numeri e il grafico del volume. */
+.oggi-va { margin-bottom: 12px; }
+.oggi-va__numeri { display: flex; gap: 22px; flex-wrap: wrap; margin-bottom: 6px; }
+.oggi-va__n { display: block; font-size: 22px; font-weight: 700; line-height: 1.1; }
+.oggi-va__e { display: block; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--text-faint); margin-top: 3px; }
+.oggi-va__didascalia { margin: 6px 0 0; font-size: 11.5px; color: var(--text-faint); text-align: center; }

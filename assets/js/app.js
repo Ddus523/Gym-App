@@ -136,7 +136,9 @@ async function avvia() {
   // il primo tocco, altrimenti il bip di fine recupero non suonerebbe mai.
   audio.preparaSblocco();
 
-  if (!location.hash) location.hash = '#/esercizi';
+  // Si apre su Allena e non piu' sul catalogo: chi si allena con una scheda
+  // ha bisogno del catalogo di rado, e della domanda "cosa tocca oggi" ogni volta.
+  if (!location.hash) location.hash = '#/allena';
 
   window.addEventListener('hashchange', naviga);
   store.subscribe(aggiornaBadgeSessione);

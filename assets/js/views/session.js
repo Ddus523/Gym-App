@@ -28,6 +28,7 @@ import * as modes from '../modes.js';
 import * as tec from '../techniques.js';
 import * as prg from '../progression.js';
 import * as schermo from '../wakelock.js';
+import { renderOggi } from './oggi.js';
 
 let restTimer = null;
 
@@ -48,59 +49,28 @@ export function renderSession(root) {
 
 /* --- Nessun allenamento aperto -------------------------------------------- */
 
+/**
+ * Nessun allenamento aperto: al posto del vecchio elenco di schede c'e' la
+ * schermata di oggi. La domanda aprendo l'app e' sempre "cosa tocca adesso",
+ * e finora la risposta bisognava andarsela a cercare.
+ */
 function renderAvvio(root) {
-  const schede = store.getRoutines();
-
-  root.append(
-    el('div', { class: 'page-head' }, [
-      el('h1', { text: 'Allena' }),
-      el('p', { text: 'Scegli una scheda o parti senza programma' }),
-    ]),
-    el('button', {
-      class: 'btn btn--primary btn--block',
-      'on:click': () => {
+  const disegna = () => {
+    root.replaceChildren();
+    renderOggi(root, {
+      avvia: (routine) => avviaDaScheda(routine).then(rerender),
+      libero: () => {
         store.startSession(null);
         location.hash = '#/allena';
         rerender();
       },
-    }, [icon('plus', 18), 'Allenamento libero']),
-  );
+    });
+  };
 
-  if (schede.length) {
-    root.append(
-      el('div', { class: 'section' }, [
-        el('div', { class: 'section__head' }, [el('h2', { text: 'Le tue schede' })]),
-        el('div', { class: 'list' }, schede.map((r) =>
-          el('button', {
-            class: 'row', type: 'button',
-            'on:click': () => avviaDaScheda(r).then(rerender),
-          }, [
-            el('div', { class: 'row__main' }, [
-              el('div', { class: 'row__title', text: r.name }),
-              el('div', {
-                class: 'row__sub',
-                text: plural(store.itemsDi(r).length, 'esercizio', 'esercizi'),
-              }),
-            ]),
-            el('div', { class: 'row__chev' }, [icon('play', 18)]),
-          ]),
-        )),
-      ]),
-    );
-  } else {
-    root.append(
-      el('div', { class: 'mt' }, [
-        emptyState({
-          iconName: 'book',
-          title: 'Nessuna scheda ancora',
-          text: 'Puoi allenarti lo stesso: parti libero e aggiungi gli esercizi al volo.',
-          action: el('a', { class: 'btn btn--ghost', href: '#/schede', text: 'Crea una scheda' }),
-        }),
-      ]),
-    );
-  }
-
-  root.append(creditFooter());
+  // Il riquadro del peso si ridisegna da solo dopo aver registrato: e'
+  // l'unica parte della schermata che cambia senza cambiare pagina.
+  root.addEventListener('oggi:ridisegna', disegna);
+  disegna();
 }
 
 /* --- Allenamento aperto --------------------------------------------------- */

@@ -7,9 +7,22 @@
  * dopo un aggiornamento.
  */
 
-export const VERSIONE = '2.1.0';
+export const VERSIONE = '2.2.0';
 
 export const NOVITA = [
+  {
+    versione: '2.2.0',
+    data: '2026-08-22',
+    titolo: 'La schermata di oggi',
+    voci: [
+      'L\'app si apre su Allena e non più sul catalogo: la prima cosa che vedi è quale allenamento tocca adesso, col nome della tua scheda e il tasto per iniziarlo.',
+      'Sotto, i prossimi in rotazione: sai dove stai andando, non solo cosa fai oggi.',
+      'Una barra ti dice a che punto sei del blocco — settimana 3 di 5 — e quando arriva lo scarico, con la settimana di scarico segnata a parte.',
+      'Il peso si registra da lì, in due tocchi, con la data di oggi. Se ti pesi due volte nello stesso giorno corregge invece di aggiungere una riga.',
+      'E ti dice come si è mosso il peso da quando è iniziato il mesociclo in corso, non da sempre: quando la programmazione cambia obiettivo ogni due mesi, è quello il confronto che conta.',
+      'Un riquadro con gli allenamenti della settimana, il volume e il grafico delle ultime otto.',
+    ],
+  },
   {
     versione: '2.1.0',
     data: '2026-08-22',

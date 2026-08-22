@@ -488,6 +488,72 @@ export function statoGruppo(groupId) {
   };
 }
 
+/**
+ * La coda dei prossimi allenamenti, in ordine di rotazione.
+ *
+ * Serve alla schermata di oggi: non basta sapere qual e' il prossimo, si
+ * vuole vedere dove si sta andando. Le schede fuori da un gruppo non hanno
+ * una rotazione — nessuno ha detto in che ordine vadano — quindi finiscono
+ * in fondo senza pretendere di essere "le prossime".
+ */
+export function prossimiAllenamenti(quanti = 4) {
+  const coda = [];
+
+  for (const g of state.groups) {
+    const stato = statoGruppo(g.id);
+    if (!stato.schede.length) continue;
+
+    // Dalla prossima in poi, girando in tondo: e' il senso di una divisione.
+    const ordinate = stato.schede.map((x) => x.routine);
+    const da = Math.max(0, ordinate.findIndex((r) => r.id === stato.prossima?.id));
+    for (let k = 0; k < Math.min(quanti, ordinate.length); k++) {
+      const r = ordinate[(da + k) % ordinate.length];
+      coda.push({
+        routine: r,
+        gruppo: g,
+        settimana: stato.settimana,
+        scarico: stato.scarico,
+        ultimo: stato.schede.find((x) => x.routine.id === r.id)?.ultimo || null,
+        posizione: k,
+      });
+    }
+  }
+
+  // Il primo posto va al gruppo con la rotazione piu' "in ritardo": quello
+  // dove e' passato piu' tempo dall'ultimo allenamento.
+  coda.sort((a, b) => {
+    if (a.posizione !== b.posizione) return a.posizione - b.posizione;
+    const ta = a.ultimo ? new Date(a.ultimo).getTime() : 0;
+    const tb = b.ultimo ? new Date(b.ultimo).getTime() : 0;
+    return ta - tb;
+  });
+
+  const senzaGruppo = state.routines
+    .filter((r) => !r.archived && !r.groupId)
+    .map((r) => ({
+      routine: r, gruppo: null, settimana: 0, scarico: false,
+      ultimo: ultimoAllenamento(r.id), posizione: 99,
+    }));
+
+  return [...coda, ...senzaGruppo].slice(0, quanti);
+}
+
+/**
+ * Come si e' mosso il peso dentro un periodo, tipicamente il mesociclo in
+ * corso.
+ *
+ * Guardare il peso "da sempre" dice poco quando la programmazione cambia
+ * obiettivo ogni due mesi: quello che interessa e' come si e' mosso DENTRO
+ * questo blocco, dove l'intenzione era una sola.
+ */
+export function pesoNelPeriodo(dallaData) {
+  const da = dallaData ? String(dallaData).slice(0, 10) : null;
+  const punti = getMisureCronologiche()
+    .filter((m) => Number(m.peso) > 0 && (!da || String(m.data) >= da))
+    .map((m) => ({ data: m.data, valore: Number(m.peso) }));
+  return punti;
+}
+
 /* --- Lavoro precedente su un esercizio ------------------------------------ */
 
 /**
