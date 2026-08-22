@@ -12,6 +12,7 @@ import {
 } from '../ui.js';
 import * as store from '../store.js';
 import * as audio from '../audio.js';
+import * as schermo from '../wakelock.js';
 import { apriAiutoAggiornamento, mostraStorico } from '../update.js';
 import { VERSIONE } from '../changelog.js';
 import { mostraGuida } from '../guida.js';
@@ -107,6 +108,20 @@ export function renderSettings(root) {
     toast('Preferenza salvata', 'ok');
   });
 
+  // Acceso di default: e' il comportamento che risolve il problema senza che
+  // nessuno debba sapere che l'opzione esiste.
+  const schermoAttivo = impostazioni.schermoAcceso !== false;
+  const intSchermo = el('input', { type: 'checkbox', class: 'switch__input' });
+  intSchermo.checked = schermoAttivo;
+  intSchermo.disabled = !schermo.disponibile();
+  intSchermo.addEventListener('change', () => {
+    store.setSettings({ schermoAcceso: intSchermo.checked });
+    // Se sto guardando le impostazioni con un allenamento aperto, la modifica
+    // deve valere adesso e non al prossimo avvio.
+    if (intSchermo.checked && store.getActive()) schermo.attiva(); else schermo.disattiva();
+    toast(intSchermo.checked ? 'Lo schermo resterà acceso' : 'Lo schermo si bloccherà come sempre', 'ok');
+  });
+
   const suonoAttivo = impostazioni.sound !== false;
   const interruttore = el('input', { type: 'checkbox', class: 'switch__input' });
   interruttore.checked = suonoAttivo;
@@ -128,6 +143,19 @@ export function renderSettings(root) {
           ['Usato quando aggiungi un esercizio senza specificare il recupero.']),
 
         el('label', { class: 'switch' }, [
+          intSchermo,
+          el('span', { class: 'switch__track' }, [el('span', { class: 'switch__knob' })]),
+          el('span', {}, [
+            el('b', { text: 'Schermo acceso durante l\'allenamento' }),
+            el('small', { class: 'faint', style: 'display:block;font-size:12.5px;margin-top:2px' }, [
+              schermo.disponibile()
+                ? 'Il telefono non si blocca mentre ti alleni, così non devi sbloccarlo fra una serie e l\'altra. Si spegne da sé appena finisci.'
+                : 'Questo browser non permette di tenere acceso lo schermo. Su iPhone serve iOS 16.4 o più recente.',
+            ]),
+          ]),
+        ]),
+
+        el('label', { class: 'switch', style: 'margin-top:16px' }, [
           interruttore,
           el('span', { class: 'switch__track' }, [el('span', { class: 'switch__knob' })]),
           el('span', {}, [

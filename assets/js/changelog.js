@@ -7,9 +7,24 @@
  * dopo un aggiornamento.
  */
 
-export const VERSIONE = '1.7.1';
+export const VERSIONE = '1.8.0';
 
 export const NOVITA = [
+  {
+    versione: '1.8.0',
+    data: '2026-08-22',
+    titolo: 'Otto migliorie per quando sei in palestra',
+    voci: [
+      'Lo schermo non si blocca più mentre ti alleni: niente più sblocca-e-ritrova-il-segno fra una serie e l\'altra. Si spegne da solo appena finisci, e si disattiva dalle impostazioni.',
+      'Accanto al carico proposto c\'è scritto perché è quel numero: hai chiuso il range, è settimana di scarico, hai mancato l\'obiettivo. Il calcolo c\'era già, mancava solo dirtelo.',
+      'Quando batti il tuo carico record su un esercizio te lo dice subito, invece di fartelo scoprire dopo nelle statistiche.',
+      'Per gli esercizi che si fanno un braccio o una gamba per volta, l\'app scrive anche quante ripetizioni sono per lato, e le fa salire di due in due così i due lati restano pari.',
+      'Gli esercizi a corpo libero non chiedono più il peso: adesso l\'app li riconosce da sola, anche nelle schede che avevi già. Se su un esercizio avevi registrato un peso, resta com\'era.',
+      'Sugli esercizi a tempo il timer va in conto alla rovescia dall\'obiettivo, con i bip verso la fine, invece di limitarsi a contare in avanti.',
+      'Nel dettaglio di un esercizio c\'è la curva del massimale stimato nel tempo, con scritto da quale serie viene, e un calcolatore per una serie che non hai ancora fatto.',
+      'Nei filtri non puoi più scegliere un attrezzo che non ha esercizi dietro: portava solo a una schermata vuota.',
+    ],
+  },
   {
     versione: '1.7.1',
     data: '2026-08-19',

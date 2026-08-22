@@ -3,11 +3,13 @@
 import {
   el, icon, toast, modal, promptModal, emptyState, backLink, debounce,
   plural, fmtDateShort, fmtPeso, fmtVolume, uid, confirmModal, aggiungi,
+  numField, parseNum,
 } from '../ui.js';
 import { graficoLinea } from '../chart.js';
 import * as modes from '../modes.js';
 import * as data from '../data.js';
 import * as store from '../store.js';
+import { stima1RM, LIMITE_STIMA } from '../progression.js';
 
 const PAGE = 60;   // quante schede aggiungo a ogni scroll
 
@@ -358,6 +360,12 @@ function apriPannelloFiltro(def, dopo) {
     for (const [valore, quanti] of voci) {
       const chk = el('input', { type: 'checkbox', class: 'spunta__input' });
       chk.checked = scelti.has(valore);
+      // Un'opzione senza risultati porterebbe a una schermata vuota, e una
+      // schermata vuota non e' mai una risposta utile. Resta visibile ma
+      // spenta, cosi' si vede che esiste e che qui non ha niente dietro.
+      // Se pero' e' gia' selezionata deve restare togliibile, altrimenti si
+      // resta incastrati in un filtro che non si puo' piu' rimuovere.
+      chk.disabled = quanti === 0 && !chk.checked;
       chk.addEventListener('change', () => {
         if (chk.checked) scelti.add(valore); else scelti.delete(valore);
       });
@@ -546,6 +554,8 @@ function progressiEsercizio(id) {
     );
   }
 
+  if (rec.mode === 'weight_reps') sezione.append(bloccoMassimale(storico, rec));
+
   sezione.append(
     el('div', { class: 'list' }, storico.slice(0, 8).map((s) =>
       el('a', { class: 'row', href: `#/diario/${s.sessionId}` }, [
@@ -564,6 +574,90 @@ function progressiEsercizio(id) {
   );
 
   return sezione;
+}
+
+/* --- Massimale stimato ----------------------------------------------------- */
+
+/**
+ * La curva del massimale stimato, e un calcolatore per una serie che non hai
+ * ancora fatto.
+ *
+ * Il carico grezzo dice una cosa sola; il massimale stimato ne dice un'altra,
+ * perche' tiene conto anche delle ripetizioni: 100x3 e 90x8 pesano diverso
+ * sul bilanciere ma quasi uguale sulla forza. Per questo c'e' scritto anche
+ * DA QUALE SERIE viene la stima migliore — senza, e' un numero che cade dal
+ * cielo.
+ */
+function bloccoMassimale(storico, rec) {
+  const punti = [];
+  for (const s of storico) {
+    let migliore = null;
+    for (const x of s.sets || []) {
+      const stima = stima1RM(x.weight, x.reps);
+      if (stima !== null && (!migliore || stima > migliore.stima)) {
+        migliore = { stima, weight: Number(x.weight), reps: Number(x.reps) };
+      }
+    }
+    if (migliore) punti.push({ ...migliore, date: s.date });
+  }
+  punti.reverse();
+
+  const best = rec.miglior1RM;
+  const box = el('div', { class: 'panel', style: 'margin-bottom:14px' }, [
+    el('p', { class: 'eyebrow', style: 'margin:0 0 10px', text: 'Massimale stimato' }),
+  ]);
+
+  if (punti.length >= 2) {
+    box.append(graficoLinea(
+      punti.map((p) => ({
+        x: new Date(p.date),
+        y: Math.round(p.stima * 10) / 10,
+        etichetta: `${fmtDateShort(p.date)}: ${fmtPeso(p.stima)} kg (da ${fmtPeso(p.weight)}×${p.reps})`,
+      })),
+      { unita: '' },
+    ));
+  }
+
+  if (best) {
+    box.append(el('p', { class: 'muted', style: 'margin:8px 0 0;font-size:14px' }, [
+      el('b', { text: `${fmtPeso(best.valore)} kg` }),
+      ` — dalla serie da ${fmtPeso(best.weight)} kg × ${best.reps} del ${fmtDateShort(best.date)}.`,
+    ]));
+  }
+
+  box.append(
+    el('p', { class: 'faint', style: 'margin:8px 0 0;font-size:12.5px' }, [
+      `È una stima, non una misura: la formula regge fino a ${LIMITE_STIMA} ripetizioni, oltre le quali smette di dire qualcosa sulla forza massima.`,
+    ]),
+    calcolatoreMassimale(),
+  );
+  return box;
+}
+
+/** Peso e ripetizioni di una serie che non hai fatto: quanto varrebbe. */
+function calcolatoreMassimale() {
+  const peso = numField({ value: '', placeholder: 'kg', 'aria-label': 'Peso' });
+  const reps = numField({ value: '', placeholder: 'rip.', 'aria-label': 'Ripetizioni' }, { decimali: false });
+  const esito = el('p', { class: 'calc__esito', text: '' });
+
+  const calcola = () => {
+    const w = parseNum(peso.value);
+    const r = parseNum(reps.value);
+    if (!w || !r) { esito.textContent = ''; return; }
+    const stima = stima1RM(w, r);
+    esito.textContent = stima === null
+      ? `Oltre ${LIMITE_STIMA} ripetizioni non ha senso stimare un massimale.`
+      : `≈ ${fmtPeso(stima)} kg di massimale.`;
+    esito.classList.toggle('is-vuoto', stima === null);
+  };
+  peso.addEventListener('input', calcola);
+  reps.addEventListener('input', calcola);
+
+  return el('details', { class: 'calc' }, [
+    el('summary', { text: 'Calcola da una serie che non hai fatto' }),
+    el('div', { class: 'calc__campi' }, [peso, el('span', { class: 'calc__x', text: '×' }), reps]),
+    esito,
+  ]);
 }
 
 /* --- Aggiunta a una scheda ------------------------------------------------ */
@@ -617,6 +711,9 @@ export function aggiungiAScheda(ex) {
       mediaId: ex.m,
       mode: selettore.value,
       technique: null,
+      // Un rematore a un braccio si conta per lato: lo sa il catalogo, non
+      // c'e' bisogno di chiederlo.
+      perLato: data.eUnilaterale(ex),
       sets: Math.max(1, Number(serie.value) || 3),
       reps: ripetizioni.value.trim() || '8-12',
       time: Math.max(1, Number(durata.value) || 30),

@@ -49,6 +49,23 @@ const INCREMENTI = {
 
 const INCREMENTO_DEFAULT = 2.5;
 
+/**
+ * Massimale stimato con la formula di Epley: peso × (1 + rip/30).
+ *
+ * Oltre le dodici ripetizioni ritorna null invece di un numero. Non e' un
+ * limite tecnico: e' che a quel punto la formula misura la resistenza, non la
+ * forza massima, e restituirebbe un valore ottimistico che qualcuno
+ * proverebbe a caricare davvero.
+ */
+export const LIMITE_STIMA = 12;
+
+export function stima1RM(peso, reps) {
+  const w = Number(peso) || 0;
+  const r = Number(reps) || 0;
+  if (w <= 0 || r <= 0 || r > LIMITE_STIMA) return null;
+  return w * (1 + r / 30);
+}
+
 export const incrementoPer = (equipment) =>
   INCREMENTI[(equipment || '').toLowerCase()] ?? INCREMENTO_DEFAULT;
 

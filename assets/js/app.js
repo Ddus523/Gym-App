@@ -111,6 +111,12 @@ async function avvia() {
     // catalogo, altrimenti resterebbero fuori da ricerca e filtri.
     data.impostaPersonalizzati(store.getCustomExercises());
     store.subscribe((st) => data.impostaPersonalizzati(st.customExercises));
+
+    // v7: adesso il catalogo sa dire da solo cosa e' a corpo libero e cosa si
+    // fa un lato per volta. Le schede create prima non lo sapevano, quindi
+    // vengono allineate qui — una volta sola, e solo ora che il catalogo e'
+    // caricato: prima non avrebbe saputo rispondere.
+    store.allineaModalita();
   } catch (err) {
     boot.replaceChildren(
       el('p', { class: 'boot__text', style: 'max-width:34ch;text-align:center;line-height:1.6' }, [

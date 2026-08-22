@@ -119,6 +119,29 @@ export const nomeDi = (exId, fallback = '') => {
   return ex ? nome(ex) : fallback;
 };
 
+/* --- Come si esegue e come si misura -------------------------------------- */
+
+/**
+ * Vero se l'esercizio si fa un lato per volta.
+ *
+ * Il riconoscimento gira sul nome INGLESE e non su quello italiano: l'inglese
+ * arriva dal dataset ed e' stabile, la traduzione e' roba nostra e potrebbe
+ * cambiare domani.
+ *
+ * Volutamente stretto: "alternating" NON conta. Nei curl alternati le
+ * ripetizioni si contano sul totale e nessuno direbbe mai "8 per lato",
+ * mentre in un rematore a un braccio e' esattamente cosi' che si parla.
+ */
+const UNILATERALE = /\b(one arm|single arm|one leg|single leg|one hand|unilateral)\b/i;
+
+export const eUnilaterale = (ex) => !!(ex && !ex.custom && UNILATERALE.test(ex.n || ''));
+
+/** Vero se l'esercizio non ha un carico esterno da caricare. */
+export const eCorpoLibero = (ex) => {
+  const attrezzo = (ex?.e || '').toLowerCase();
+  return attrezzo === 'body weight' || attrezzo === 'assisted';
+};
+
 /* --- Etichette ------------------------------------------------------------ */
 
 export const labelBodyPart = (k) => index.taxonomy.bodyPart[k] || k;

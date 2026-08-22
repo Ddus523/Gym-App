@@ -12,21 +12,28 @@ import { MODO_DEFAULT, modo, volumeSerie, secondiSerie } from './modes.js';
 import { aGiri, quanteSottoRighe, ereditaPeso, escludiDalVolume } from './techniques.js';
 import {
   PROGRESSIONE_DEFAULT, normalizza as normProg, settimanaCorrente, eScarico,
-  scattiMaturati, suggerisci,
+  scattiMaturati, suggerisci, stima1RM,
 } from './progression.js';
 // data.js non importa nulla, quindi questa dipendenza non crea cicli: gli
 // esercizi personalizzati ci arrivano da app.js, non da qui.
-import { getExercise } from './data.js';
+import { getExercise, eUnilaterale, eCorpoLibero } from './data.js';
 
 // La chiave resta 'palestra.v1': identifica il deposito, non lo schema.
 // La versione dello schema sta dentro, in `v`, cosi' i dati gia' salvati
 // vengono migrati invece di risultare invisibili sotto una chiave nuova.
 const KEY = 'palestra.v1';
-const SCHEMA = 6;
+const SCHEMA = 7;
 
 const vuoto = () => ({
   v: SCHEMA,
-  settings: { unit: 'kg', restDefault: 90, sound: true, countdown: 10 },
+  settings: {
+    unit: 'kg', restDefault: 90, sound: true, countdown: 10,
+    schermoAcceso: true,
+    // v7: l'allineamento delle modalita' gira una volta sola. Rifarlo a ogni
+    // avvio rimetterebbe a "solo ripetizioni" un esercizio che l'utente ha
+    // deliberatamente riportato a "peso x ripetizioni".
+    allineatoV7: false,
+  },
   groups: [],
   customExercises: [],
   routines: [],
@@ -511,6 +518,57 @@ export function setSettings(patch) {
   salva();
 }
 
+/**
+ * Allineamento una tantum delle schede gia' esistenti (v7).
+ *
+ * Due cose che ora il catalogo sa dire da solo, e che prima andavano scelte a
+ * mano esercizio per esercizio: che un esercizio e' a corpo libero, e che si
+ * fa un lato per volta.
+ *
+ * Va chiamata DOPO che il catalogo e' stato caricato — prima, getExercise()
+ * non saprebbe rispondere e non cambierebbe niente. E gira una volta sola:
+ * ripeterla rimetterebbe a "solo ripetizioni" un esercizio che l'utente ha
+ * deliberatamente riportato a "peso × ripetizioni".
+ *
+ * Sul corpo libero e' volutamente prudente: se su quell'esercizio hai gia'
+ * registrato un peso, la modalita' non si tocca. Vuol dire che ti alleni con
+ * la cintura zavorrata, e il peso conta davvero.
+ */
+export function allineaModalita() {
+  if (state.settings.allineatoV7) return { modalita: 0, lati: 0 };
+
+  const conPeso = new Set();
+  for (const s of state.sessions) {
+    for (const e of entriesDi(s)) {
+      if ((e.sets || []).some((x) => Number(x.weight) > 0)) conPeso.add(e.exId);
+    }
+  }
+
+  let modalita = 0;
+  let lati = 0;
+  for (const r of state.routines) {
+    for (const b of r.blocks || []) {
+      for (const item of b.items || []) {
+        const ex = getExercise(item.exId);
+        if (!ex) continue;
+
+        if (item.perLato === undefined && eUnilaterale(ex)) {
+          item.perLato = true;
+          lati += 1;
+        }
+        if (item.mode === 'weight_reps' && eCorpoLibero(ex) && !conPeso.has(item.exId)) {
+          item.mode = 'reps';
+          modalita += 1;
+        }
+      }
+    }
+  }
+
+  state.settings = { ...state.settings, allineatoV7: true };
+  salva();
+  return { modalita, lati };
+}
+
 /* --- Schede --------------------------------------------------------------- */
 
 /** Solo le schede attive: quelle archiviate si chiedono a parte. */
@@ -664,6 +722,7 @@ export function startSession(routine = null) {
           restNextSec: item.restNext ?? item.rest ?? state.settings.restDefault,
           mode: item.mode || MODO_DEFAULT,
           technique: item.technique || null,
+          perLato: item.perLato === true,
           // Progressione: quella dell'esercizio se c'e', altrimenti quella
           // del gruppo. I pettorali non salgono come le gambe.
           progression: item.progression || null,
@@ -940,8 +999,8 @@ export function exerciseRecords(exId) {
       // per ripetizioni: su un plank o sulle trazioni a corpo libero no.
       if (mode === 'weight_reps') {
         for (const x of e.sets) {
-          if (!x.weight || !x.reps) continue;
-          const stima = x.weight * (1 + x.reps / 30);
+          const stima = stima1RM(x.weight, x.reps);
+          if (stima === null) continue;
           if (!miglior1RM || stima > miglior1RM.valore) {
             miglior1RM = {
               valore: stima, weight: x.weight, reps: x.reps,
@@ -953,6 +1012,27 @@ export function exerciseRecords(exId) {
     }
   }
   return { migliorSerie, miglior1RM, migliorVolume, serieTotali, mode };
+}
+
+/**
+ * Il carico piu' alto mai sollevato su un esercizio, o 0 se non ce n'e'.
+ *
+ * Serve a segnalare un primato mentre lo stai facendo, quindi guarda solo gli
+ * allenamenti CHIUSI: la sessione in corso vive in `state.active` e non e'
+ * ancora fra le `sessions`, che e' esattamente il confronto che vogliamo.
+ */
+export function recordPeso(exId) {
+  let massimo = 0;
+  for (const s of state.sessions) {
+    for (const e of entriesDi(s)) {
+      if (e.exId !== exId || e.mode !== 'weight_reps') continue;
+      for (const x of e.sets) {
+        const peso = Number(x.weight) || 0;
+        if (peso > massimo && Number(x.reps) > 0) massimo = peso;
+      }
+    }
+  }
+  return massimo;
 }
 
 /** Record personali di tutti gli esercizi allenati, dal piu' pesante. */

@@ -27,12 +27,23 @@ import * as audio from '../audio.js';
 import * as modes from '../modes.js';
 import * as tec from '../techniques.js';
 import * as prg from '../progression.js';
+import * as schermo from '../wakelock.js';
 
 let restTimer = null;
 
 export function renderSession(root) {
   const attiva = store.getActive();
-  return attiva ? renderInCorso(root, attiva) : renderAvvio(root);
+  if (!attiva) {
+    schermo.disattiva();
+    return renderAvvio(root);
+  }
+  // Fra una serie e l'altra passano minuti: se il telefono si blocca, al
+  // ritorno vanno sbloccato e ritrovato il segno. Si spegne da se' appena
+  // l'allenamento finisce o si cambia scheda, perche' la vista si smonta.
+  if (store.getSettings().schermoAcceso !== false) schermo.attiva();
+
+  const smonta = renderInCorso(root, attiva);
+  return () => { schermo.disattiva(); smonta?.(); };
 }
 
 /* --- Nessun allenamento aperto -------------------------------------------- */
@@ -95,6 +106,7 @@ function renderAvvio(root) {
 /* --- Allenamento aperto --------------------------------------------------- */
 
 function renderInCorso(root, sessione) {
+  fotografaRecord(sessione);
   const iniziata = new Date(sessione.startedAt);
   const testaVolume = el('span', { class: 'num' });
   const testaDurata = el('span', { class: 'num' });
@@ -263,6 +275,73 @@ function calcolaSuggerimento(sessione, entry) {
   });
 }
 
+/**
+ * La riga che dice perche' il carico proposto e' quel numero.
+ *
+ * Il motivo lo calcolava gia' `progression.js`: qui viene solo mostrato. Sta
+ * sempre in vista e non dietro un tocco, perche' il suo unico scopo e' farsi
+ * leggere senza che tu debba chiederlo.
+ */
+function spiegazione(sessione, entry) {
+  const sug = calcolaSuggerimento(sessione, entry);
+  if (!sug?.motivo) return null;
+
+  const numero = sug.weight != null
+    ? `${fmtPeso(sug.weight)} kg`
+    : (sug.reps != null ? `${sug.reps} rip.` : (sug.seconds != null ? `${sug.seconds}s` : null));
+
+  return el('p', { class: 'perche' }, [
+    numero ? el('b', { text: numero }) : null,
+    el('span', { text: sug.motivo }),
+  ]);
+}
+
+/* --- Primati sul momento --------------------------------------------------- */
+
+/**
+ * Il carico record di ogni esercizio PRIMA che cominciasse questo allenamento.
+ *
+ * Va fotografato una volta all'apertura della vista: leggerlo a ogni serie
+ * andrebbe bene lo stesso — la sessione in corso non e' fra quelle chiuse —
+ * ma significherebbe riscorrere tutto lo storico a ogni spunta.
+ */
+let recordDiPartenza = new Map();
+
+function fotografaRecord(sessione) {
+  recordDiPartenza = new Map();
+  for (const e of store.entriesDi(sessione)) {
+    if (!recordDiPartenza.has(e.exId)) recordDiPartenza.set(e.exId, store.recordPeso(e.exId));
+  }
+}
+
+/**
+ * Segnala un primato appena battuto. Solo il carico massimo: e' il segnale
+ * piu' raro dei tre possibili, e quindi l'unico che dopo un mese significhi
+ * ancora qualcosa.
+ *
+ * Il record di partenza viene alzato subito dopo la segnalazione, altrimenti
+ * le tre serie successive allo stesso peso suonerebbero tutte.
+ */
+function controllaRecord(entry, serie) {
+  if (entry.mode !== 'weight_reps') return;
+  const peso = parseNum(serie.weight);
+  const reps = parseNum(serie.reps);
+  if (!(peso > 0) || !(reps > 0)) return;
+
+  const precedente = recordDiPartenza.get(entry.exId);
+  // `undefined` vuol dire che l'esercizio e' entrato in corsa: senza un
+  // riferimento non posso dire se sia un primato, e meglio tacere.
+  if (precedente === undefined || peso <= precedente) return;
+
+  recordDiPartenza.set(entry.exId, peso);
+  // Al primo allenamento su un esercizio non c'e' niente da battere: dirlo
+  // sarebbe un complimento vuoto.
+  if (precedente === 0) return;
+
+  toast(`Primato: ${fmtPeso(peso)} kg su ${data.nomeDi(entry.exId, entry.name)}`, 'ok');
+  if (store.getSettings().sound !== false) audio.bipFine();
+}
+
 /* --- Tendina delle ripetizioni --------------------------------------------- */
 
 const QUANTE_OPZIONI = 16;
@@ -274,12 +353,16 @@ const QUANTE_OPZIONI = 16;
  * serie va peggio del previsto, l'ultima voce apre il campo libero. Senza
  * quella via d'uscita una giornata storta non sarebbe registrabile.
  */
-function tendinaRipetizioni(serie, range, onChange) {
-  const partenza = range.min;
+function tendinaRipetizioni(serie, range, onChange, perLato = false) {
+  // Un lato per volta: le ripetizioni si registrano sul totale, quindi
+  // devono restare pari — altrimenti verrebbe fuori un numero che un lato
+  // non puo' fare. Il passo di due tiene i due lati sempre uguali.
+  const passo = perLato ? 2 : 1;
+  const partenza = perLato ? Math.ceil(range.min / 2) * 2 : range.min;
   const sel = el('select', { class: 'setselect', 'aria-label': 'Ripetizioni' });
 
   const valori = [];
-  for (let v = partenza; v < partenza + QUANTE_OPZIONI; v++) valori.push(v);
+  for (let i = 0; i < QUANTE_OPZIONI; i++) valori.push(partenza + i * passo);
 
   // Se il valore salvato sta fuori dall'elenco (serie andata male, o
   // scritta a mano), lo aggiungo in cima invece di perderlo.
@@ -287,13 +370,21 @@ function tendinaRipetizioni(serie, range, onChange) {
   if (attuale > 0 && !valori.includes(attuale)) valori.unshift(attuale);
 
   sel.append(el('option', { value: '', text: '—' }));
-  for (const v of valori) sel.append(el('option', { value: String(v), text: String(v) }));
+  for (const v of valori) {
+    sel.append(el('option', {
+      value: String(v),
+      text: perLato && v % 2 === 0 ? `${v}  (${v / 2} per lato)` : String(v),
+    }));
+  }
   sel.append(el('option', { value: '__altro', text: 'altro…' }));
   sel.value = attuale > 0 ? String(attuale) : '';
 
   sel.addEventListener('change', () => {
     if (sel.value === '__altro') {
-      const scritto = window.prompt('Quante ripetizioni?', String(attuale || partenza));
+      const scritto = window.prompt(
+        perLato ? 'Quante ripetizioni in tutto (i due lati sommati)?' : 'Quante ripetizioni?',
+        String(attuale || partenza),
+      );
       const n = parseNum(scritto);
       serie.reps = n > 0 ? String(n) : '';
       if (n > 0 && !valori.includes(n)) {
@@ -352,7 +443,7 @@ function rigaSerie({
         salva();
         aggiornaTesta();
         propaga('reps', serie.reps);
-      });
+      }, entry.perLato === true);
       inputs[campo] = sel;
       continue;
     }
@@ -452,6 +543,7 @@ function rigaSerie({
         disegnaSotto();
       }
       store.updateActive(() => {});
+      if (serie.done) controllaRecord(entry, serie);
       riga.classList.toggle('is-done', serie.done);
       spunta.setAttribute('aria-pressed', String(!!serie.done));
       aggiornaTesta();
@@ -503,7 +595,9 @@ function bloccoSingolo(sessione, b, bi, ridisegnaTutto, aggiornaTesta) {
       });
       righe.append(riga, sotto);
       if (campi.includes('seconds')) {
-        sotto.before(cronometro(riga.querySelector('input'), serie, salva, aggiornaTesta));
+        sotto.before(cronometro(
+          riga.querySelector('input'), serie, salva, aggiornaTesta, entry.targetTime || 0,
+        ));
       }
     });
 
@@ -641,9 +735,14 @@ function testaEsercizio(entry, sessione, bi, ei, ridisegnaTutto, aggiornaTesta) 
         text: [
           entry.technique ? tec.descriviTecnica(entry.technique) : null,
           entry.targetReps ? `obiettivo ${entry.targetReps}` : null,
+          entry.perLato ? 'un lato per volta' : null,
           entry.restSec ? `recupero ${entry.restSec}s` : 'senza recupero',
         ].filter(Boolean).join(' · '),
       }),
+      // Il perche' del carico proposto. Il calcolo c'era gia': fino a ieri lo
+      // buttavamo via senza mostrarlo, ed e' proprio il pezzo che fa la
+      // differenza fra "l'app dice 62,5" e "so perche' dice 62,5".
+      spiegazione(sessione, entry),
     ]),
     el('button', {
       class: 'btn btn--ghost btn--sm', 'aria-label': 'Rimuovi esercizio',
@@ -662,16 +761,35 @@ function testaEsercizio(entry, sessione, bi, ei, ridisegnaTutto, aggiornaTesta) 
   ]);
 }
 
-/* --- Cronometro per le serie a tempo -------------------------------------- */
+/* --- Timer per le serie a tempo -------------------------------------------- */
 
-function cronometro(campoSecondi, serie, salva, aggiornaTesta) {
-  const display = el('span', { class: 'crono__t num', text: '0:00' });
+/**
+ * Due timer nello stesso posto, scelti da quello che la scheda chiede.
+ *
+ * Con un obiettivo in secondi va in CONTO ALLA ROVESCIA: un plank da 45 e'
+ * "arrivare a 45 e sentirlo", e un cronometro che sale non te lo dice. Gli
+ * ultimi secondi suonano come il recupero, cosi' non devi guardare lo
+ * schermo mentre sei in tenuta.
+ *
+ * Senza obiettivo resta il cronometro in avanti: e' il caso dello stretching
+ * o di una tenuta a esaurimento, dove il numero lo scopri alla fine.
+ *
+ * In entrambi i casi quello che finisce nel diario e' il tempo TENUTO
+ * davvero, non quello prescritto: se molli a 38 su un obiettivo di 45,
+ * registra 38.
+ */
+function cronometro(campoSecondi, serie, salva, aggiornaTesta, obiettivo = 0) {
+  const rovescio = obiettivo > 0;
+  const display = el('span', { class: 'crono__t num', text: rovescio ? fmtClock(obiettivo) : '0:00' });
   let interval = null;
   let da = 0;
+  let suonati = new Set();
 
+  const etichetta = rovescio ? `${obiettivo}s` : 'Cronometro';
   const bottone = el('button', {
-    class: 'crono__btn', type: 'button', 'aria-label': 'Avvia cronometro',
-  }, [icon('play', 15), 'Cronometro']);
+    class: 'crono__btn', type: 'button',
+    'aria-label': rovescio ? 'Avvia il conto alla rovescia' : 'Avvia cronometro',
+  }, [icon('play', 15), etichetta]);
 
   const ferma = (scrivi) => {
     if (!interval) return;
@@ -679,27 +797,62 @@ function cronometro(campoSecondi, serie, salva, aggiornaTesta) {
     interval = null;
     const trascorsi = Math.round((Date.now() - da) / 1000);
     if (scrivi && trascorsi > 0) {
-      serie.seconds = String(trascorsi);
+      serie.seconds = String(Math.min(trascorsi, rovescio ? obiettivo : trascorsi));
       campoSecondi.value = serie.seconds;
       salva();
       aggiornaTesta();
     }
-    bottone.replaceChildren(icon('play', 15), document.createTextNode('Cronometro'));
+    bottone.replaceChildren(icon('play', 15), document.createTextNode(etichetta));
     bottone.classList.remove('is-running');
+    display.classList.remove('is-fine');
+    display.textContent = rovescio ? fmtClock(obiettivo) : '0:00';
   };
 
   bottone.addEventListener('click', () => {
     if (interval) { ferma(true); return; }
     da = Date.now();
-    display.textContent = '0:00';
+    suonati = new Set();
+    display.textContent = rovescio ? fmtClock(obiettivo) : '0:00';
+    display.classList.remove('is-fine');
     bottone.replaceChildren(icon('check', 15), document.createTextNode('Ferma'));
     bottone.classList.add('is-running');
+
+    const conto = store.getSettings().countdown ?? 10;
+    const conSuono = store.getSettings().sound !== false;
+
     interval = setInterval(() => {
-      display.textContent = fmtClock(Math.round((Date.now() - da) / 1000));
+      const trascorsi = Math.round((Date.now() - da) / 1000);
+      if (!rovescio) {
+        display.textContent = fmtClock(trascorsi);
+        return;
+      }
+
+      const rimasti = Math.max(0, obiettivo - trascorsi);
+      display.textContent = fmtClock(rimasti);
+
+      // Un bip per secondo negli ultimi, e uno diverso alla fine. Il Set
+      // evita di risuonare lo stesso secondo: il timer batte ogni 250 ms.
+      if (conSuono && rimasti > 0 && rimasti <= conto && !suonati.has(rimasti)) {
+        suonati.add(rimasti);
+        audio.bipConto();
+      }
+      if (rimasti === 0) {
+        display.classList.add('is-fine');
+        if (conSuono && !suonati.has(0)) { suonati.add(0); audio.bipFine(); }
+        // Il tempo tenuto e' quello prescritto: ci sei arrivato.
+        clearInterval(interval);
+        interval = null;
+        serie.seconds = String(obiettivo);
+        campoSecondi.value = serie.seconds;
+        salva();
+        aggiornaTesta();
+        bottone.replaceChildren(icon('play', 15), document.createTextNode(etichetta));
+        bottone.classList.remove('is-running');
+      }
     }, 250);
   });
 
-  return el('div', { class: 'crono' }, [bottone, display]);
+  return el('div', { class: `crono ${rovescio ? 'crono--rovescio' : ''}` }, [bottone, display]);
 }
 
 /* --- Scelta di un esercizio da aggiungere --------------------------------- */

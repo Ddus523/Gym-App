@@ -513,6 +513,7 @@ export function renderRoutine(root, id) {
             items: [{
               exId, name: data.nome(ex), mediaId: null,
               mode: modes.modoSuggerito(ex), technique: null, progression: null,
+              perLato: data.eUnilaterale(ex),
               sets: 3, reps: '8-12', time: 45, rest: 90,
             }],
           });

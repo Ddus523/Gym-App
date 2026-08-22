@@ -1408,3 +1408,39 @@ button.backlink {
   border: 0; background: transparent; padding: 0; cursor: pointer;
   font: inherit;
 }
+
+/* --- v1.8: il perché del carico, timer a rovescio, calcolatore ------------ */
+
+/* La riga che spiega da dove viene il carico proposto. Sta sotto il nome
+   dell'esercizio, discreta ma sempre leggibile: se fosse un dettaglio da
+   aprire non la guarderebbe nessuno. */
+.perche {
+  display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+  margin: 6px 0 0; font-size: 13px; color: var(--text-muted);
+}
+.perche b { color: var(--accent); font-weight: 600; }
+.perche span::before { content: "· "; color: var(--text-faint); }
+
+/* Conto alla rovescia: gli ultimi secondi devono vedersi con la coda
+   dell'occhio, da sotto un bilanciere o in tenuta. */
+.crono--rovescio .crono__t { font-variant-numeric: tabular-nums; font-weight: 600; }
+.crono--rovescio .crono__t.is-fine { color: var(--accent); }
+
+/* Calcolatore del massimale. */
+.calc { margin-top: 12px; }
+.calc > summary {
+  cursor: pointer; font-size: 13px; color: var(--accent);
+  padding: 6px 0; list-style: none;
+}
+.calc > summary::-webkit-details-marker { display: none; }
+.calc > summary::before { content: "+ "; }
+.calc[open] > summary::before { content: "− "; }
+.calc__campi { display: flex; align-items: center; gap: 8px; margin: 8px 0; max-width: 240px; }
+.calc__x { color: var(--text-faint); }
+.calc__esito { margin: 0; font-size: 14px; font-weight: 600; color: var(--accent); min-height: 1.4em; }
+.calc__esito.is-vuoto { font-weight: 400; color: var(--text-muted); }
+
+/* Un'opzione di filtro senza risultati dietro non deve essere selezionabile:
+   porterebbe solo a una schermata vuota. */
+.spunta:has(.spunta__input:disabled) { cursor: not-allowed; }
+.spunta:has(.spunta__input:disabled):hover { background: transparent; }
