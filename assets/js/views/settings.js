@@ -169,6 +169,16 @@ export function renderSettings(root) {
     store.setSettings({ ricordaPesoOgni: Math.max(0, Math.min(90, parseNum(ricorda.value) || 0)) });
   });
 
+  const ptOn = el('input', { type: 'checkbox', class: 'switch__input' });
+  ptOn.checked = impostazioni.modalitaPT === true;
+  ptOn.addEventListener('change', () => {
+    store.setSettings({ modalitaPT: ptOn.checked });
+    toast(ptOn.checked ? 'Modalità allenatore attiva' : 'Modalità allenatore disattivata', 'ok');
+    // La voce in alto compare o sparisce subito, senza ricaricare.
+    const voce = document.querySelector('.topbar__atleti');
+    if (voce) voce.hidden = !ptOn.checked;
+  });
+
   const sforzoOn = el('input', { type: 'checkbox', class: 'switch__input' });
   sforzoOn.checked = impostazioni.sforzo === 'rpe';
   sforzoOn.addEventListener('change', () => {
@@ -190,6 +200,25 @@ export function renderSettings(root) {
   root.append(
     annulla || el('span', { hidden: true }),
     sezioneInstallazione(),
+
+    el('div', { class: 'section' }, [
+      el('div', { class: 'section__head' }, [el('h2', { text: 'Alleni altre persone?' })]),
+      el('div', { class: 'panel' }, [
+        el('label', { class: 'switch' }, [
+          ptOn,
+          el('span', { class: 'switch__track' }, [el('span', { class: 'switch__knob' })]),
+          el('span', {}, [
+            el('b', { text: 'Modalità allenatore' }),
+            el('small', { class: 'faint', style: 'display:block;font-size:12.5px;margin-top:2px' },
+              ['Aggiunge la sezione «Atleti» in alto, per seguire chi alleni e preparargli le programmazioni. Non cambia niente dei tuoi dati e delle tue schede.']),
+          ]),
+        ]),
+        el('p', { class: 'faint', style: 'margin:14px 0 0;font-size:12.5px' }, [
+          'Se non alleni nessuno lasciala spenta: non ti perdi niente. ',
+          'I dati degli atleti restano su questo dispositivo, in un archivio separato dal tuo, e hanno un backup a parte.',
+        ]),
+      ]),
+    ]),
 
     el('div', { class: 'section' }, [
       el('div', { class: 'section__head' }, [el('h2', { text: 'Il tuo profilo' })]),

@@ -24,8 +24,9 @@ Uso:
     python3 tools/dati_prova.py                  -> scrive palestra-prova.json
     python3 tools/dati_prova.py mio.json         -> scrive dove dici tu
     python3 tools/dati_prova.py --semi 7         -> un'altra serie di numeri
+    python3 tools/dati_prova.py --programmazione -> un mesociclo da allenatore
 
-Poi: Impostazioni -> Importa, e scegli "unisci" o "sostituisci".
+Poi: Impostazioni -> Importa. L'app riconosce da sola che file e'.
 """
 
 import json
@@ -36,7 +37,7 @@ import sys
 from datetime import date, datetime, timedelta, timezone
 
 RADICE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SCHEMA = 8
+SCHEMA = 9
 
 # Quanto indietro parte la storia. Due mesi: abbastanza da vedere una
 # progressione, un blocco di scarico e una tendenza nel peso.
@@ -496,14 +497,95 @@ def genera(semi=42, con_rpe=True):
     }
 
 
+def programmazione():
+    """
+    Un mesociclo come lo manderebbe un allenatore.
+
+    Formato diverso dal backup, e volutamente povero: contiene le schede, la
+    progressione e le misure prese dall'allenatore, e NIENTE dello storico
+    dell'atleta. E' quella poverta' a rendere impossibile fargli perdere
+    allenamenti.
+    """
+    oggi = date.today()
+
+    def sch(i, nome, ex_id, reps, serie, riposo):
+        nome_ex, attrezzo, _ = ESERCIZI[ex_id]
+        return {
+            "id": i, "name": nome, "groupId": "gr-forza", "archived": False,
+            "blocks": [blocco(1, "single", [
+                voce(ex_id, nome_ex, "weight_reps", serie, reps, riposo)
+            ], dopo=riposo)],
+        }
+
+    return {
+        "app": "palestra",
+        "tipo": "programmazione",
+        "schema": SCHEMA,
+        "creatoIl": datetime.now(timezone.utc).isoformat(),
+        "pacchetto": "pkg-prova-forza",
+        "da": {"nome": "Ludovico"},
+        "per": {"codice": "atl-prova", "nome": "Marco Rossi", "alias": "Marco R."},
+        "gruppo": {
+            "id": "gr-forza",
+            "name": "Blocco forza \u2014 novembre",
+            "order": ["pf-a", "pf-b", "pf-c"],
+            "progression": {
+                "model": "greyskull",
+                "everyWeeks": 1,
+                "percent": 2.5,
+                "deloadEveryWeeks": 4,
+                "deloadVolumePct": 40,
+                "deloadLoadPct": 10,
+                "startedAt": iso(oggi, 9, 0),
+                "autoDeload": True,
+                "stalloDopo": 2,
+                "stalloTaglioPct": 10,
+                "repsMax": 15,
+                "serieMax": 5,
+            },
+        },
+        "schede": [
+            sch("pf-a", "1 \u2014 Forza A", "0043", "5", 5, 180),
+            sch("pf-b", "2 \u2014 Forza B", "0025", "5", 5, 180),
+            sch("pf-c", "3 \u2014 Forza C", "0032", "5", 3, 210),
+        ],
+        # Le misure che l'allenatore ha preso di persona: si aggiungono a
+        # quelle dell'atleta, non le sostituiscono.
+        "misure": [{
+            "data": (oggi - timedelta(days=1)).isoformat(),
+            "peso": 0,
+            "pliche": {"petto": 8, "addome": 12, "tricipite": 11, "ascellare": 10,
+                       "sottoscapolare": 14, "soprailiaca": 11, "coscia": 12, "bicipite": 5},
+            "circonferenze": {"vita": 84, "fianchi": 95, "torace": 104,
+                              "braccio": 33.5, "braccioContratto": 37.5, "coscia": 58},
+            "note": "Rilevazione fatta in studio.",
+        }],
+    }
+
+
 def main():
     argomenti = sys.argv[1:]
+    soloProgrammazione = "--programmazione" in argomenti
+    if soloProgrammazione:
+        argomenti.remove("--programmazione")
     semi = 42
     if "--semi" in argomenti:
         i = argomenti.index("--semi")
         semi = int(argomenti[i + 1])
         del argomenti[i:i + 2]
-    destinazione = argomenti[0] if argomenti else os.path.join(RADICE, "palestra-prova.json")
+    predefinito = "palestra-programmazione.json" if soloProgrammazione else "palestra-prova.json"
+    destinazione = argomenti[0] if argomenti else os.path.join(RADICE, predefinito)
+
+    if soloProgrammazione:
+        p = programmazione()
+        with open(destinazione, "w", encoding="utf-8") as fh:
+            json.dump(p, fh, ensure_ascii=False, indent=1)
+        print(f"scritto {destinazione}")
+        print(f"  mesociclo \"{p['gruppo']['name']}\" con {len(p['schede'])} schede")
+        print(f"  {len(p['misure'])} rilevazione presa dall'allenatore")
+        print("  NON contiene nessun allenamento dell'atleta, ed e' il punto")
+        print("importalo da Impostazioni -> Importa")
+        return
 
     # Controllo che gli id esistano davvero: un id sbagliato darebbe un
     # esercizio senza nome ne' immagine, e sembrerebbe un baco dell'app.

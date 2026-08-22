@@ -7,9 +7,20 @@
  * dopo un aggiornamento.
  */
 
-export const VERSIONE = '2.3.0';
+export const VERSIONE = '2.4.0';
 
 export const NOVITA = [
+  {
+    versione: '2.4.0',
+    data: '2026-08-22',
+    titolo: 'Modalità allenatore: i tuoi atleti',
+    voci: [
+      'Se alleni altre persone, nelle impostazioni c\'è un interruttore che aggiunge la sezione «Atleti» in alto. Se non alleni nessuno lasciala spenta: non cambia niente e non ti perdi niente.',
+      'L\'elenco è ordinato per bisogno e non per nome: in cima chi non ti ha ancora mandato i dati, poi chi non si allena da troppo, poi chi sta finendo il blocco e va riprogrammato.',
+      'Un atleta si aggiunge importando il backup che ti ha mandato, oppure creandolo da zero se è un cliente nuovo. In entrambi i casi puoi dargli un alias, che serve quando due persone si chiamano uguale.',
+      'I loro dati stanno in un archivio separato dal tuo, su questo dispositivo, e non toccano le tue schede. Un atleta con due mesi di storico occupa quasi cento kilobyte: con venti atleti lo spazio normale del browser non sarebbe bastato.',
+    ],
+  },
   {
     versione: '2.3.0',
     data: '2026-08-22',

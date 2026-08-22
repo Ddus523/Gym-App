@@ -41,6 +41,10 @@ const vuoto = () => ({
     // Ogni quanti giorni ricordare di pesarsi. 0 = mai.
     ricordaPesoOgni: 7,
     ultimoPromemoriaPeso: null,
+    // v9: la modalita' allenatore. Un interruttore e non un codice: su un
+    // sito statico col sorgente pubblico un controllo di licenza non
+    // protegge niente, e fingere il contrario sarebbe peggio.
+    modalitaPT: false,
     // v7: l'allineamento delle modalita' gira una volta sola. Rifarlo a ogni
     // avvio rimetterebbe a "solo ripetizioni" un esercizio che l'utente ha
     // deliberatamente riportato a "peso x ripetizioni".

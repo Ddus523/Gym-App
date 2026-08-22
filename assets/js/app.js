@@ -19,6 +19,7 @@ import { renderSession, setRerender } from './views/session.js';
 import { renderHistory, renderSessionDetail } from './views/history.js';
 import { renderStats } from './views/stats.js';
 import { renderSettings } from './views/settings.js';
+import { renderAllenatore } from './views/allenatore.js';
 
 const vista = document.getElementById('view');
 const boot = document.getElementById('boot');
@@ -40,6 +41,7 @@ const rotte = [
   { re: /^\/diario\/(.+)$/,      tab: 'diario',      run: (r, m) => renderSessionDetail(r, m[1]) },
   { re: /^\/statistiche$/,       tab: 'statistiche', run: (r) => renderStats(r) },
   { re: /^\/impostazioni$/,      tab: '',            run: (r) => renderSettings(r) },
+  { re: /^\/atleti$/,            tab: '',            run: (r) => renderAllenatore(r) },
 ];
 
 function percorsoCorrente() {
@@ -101,6 +103,11 @@ function aggiornaBadgeSessione() {
   const attiva = store.getActive();
   const suPaginaAllena = percorsoCorrente() === '/allena';
   resume.hidden = !attiva || suPaginaAllena;
+
+  // Il collegamento agli atleti compare solo con la modalita' allenatore
+  // accesa: per tutti gli altri non deve esistere niente in piu'.
+  const atleti = document.querySelector('.topbar__atleti');
+  if (atleti) atleti.hidden = store.getSettings().modalitaPT !== true;
 }
 
 /* --- Avvio ---------------------------------------------------------------- */

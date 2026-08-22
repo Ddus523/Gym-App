@@ -1646,3 +1646,54 @@ button.backlink {
   color: var(--warn); font-size: 13px; line-height: 1.5;
 }
 .ricevi-attenzione svg { flex: 0 0 auto; margin-top: 1px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* --- Modalità allenatore -------------------------------------------------- */
+
+.topbar__atleti {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line);
+  color: var(--text-muted); text-decoration: none; font-size: 13px; font-weight: 600;
+}
+.topbar__atleti svg { width: 17px; height: 17px; }
+.topbar__atleti:hover { border-color: var(--accent); color: var(--accent); }
+
+/* L'elenco: a schermo largo va a colonne, perché chi programma lo fa al PC. */
+.atleti { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.atleta {
+  display: block; width: 100%; text-align: left; cursor: pointer;
+  background: var(--surface); border: 1px solid var(--line);
+  border-left: 3px solid var(--line); border-radius: 12px; padding: 14px 16px;
+  color: inherit; font: inherit;
+}
+.atleta:hover { border-color: var(--accent); }
+.atleta.is-fermo { border-left-color: var(--danger, #ff6b6b); }
+.atleta.is-blocco { border-left-color: var(--warn); }
+.atleta.is-attesa { border-left-color: var(--text-faint); }
+.atleta.is-ok { border-left-color: var(--accent); }
+
+.atleta__testa { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.atleta__nome { font-size: 16px; font-weight: 700; }
+.atleta__alias {
+  font-size: 11px; padding: 2px 7px; border-radius: 4px;
+  background: var(--sunk, var(--bg)); color: var(--text-faint);
+}
+.atleta__stato { margin: 6px 0 0; font-size: 13px; font-weight: 600; }
+.atleta.is-fermo .atleta__stato { color: var(--danger, #ff6b6b); }
+.atleta.is-blocco .atleta__stato { color: var(--warn); }
+.atleta.is-attesa .atleta__stato { color: var(--text-faint); }
+.atleta.is-ok .atleta__stato { color: var(--text-muted); font-weight: 400; }
+.atleta__dati {
+  display: flex; flex-wrap: wrap; gap: 4px 14px;
+  margin-top: 10px; font-size: 12.5px; color: var(--text-muted);
+}
+
+/* Le due strade per aggiungere un atleta. */
+.scelte { display: grid; gap: 10px; margin: 6px 0 0; }
+.scelta {
+  display: block; width: 100%; text-align: left; cursor: pointer;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+  padding: 14px 16px; color: inherit; font: inherit;
+}
+.scelta:hover { border-color: var(--accent); }
+.scelta b { display: block; font-size: 15px; }
+.scelta span { display: block; margin-top: 4px; font-size: 12.5px; color: var(--text-muted); line-height: 1.5; }
